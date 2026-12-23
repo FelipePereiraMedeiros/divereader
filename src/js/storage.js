@@ -302,12 +302,19 @@ export const Storage = {
         }
       }
 
-      // Se já havia notes_v2 salvas sem citações, mescla mantendo a prioridade
+      // Se já havia notes_v2 salvas, mescla preservando-as integralmente. As notas v2 são a
+      // verdade atual e têm prioridade sobre as extraídas da v1. Sínteses no formato objeto
+      // (PageSynthesis) devem ser mantidas como estão — nunca descartadas — para não apagar
+      // anotações do usuário ao exportar/importar backup ou ao migrar um documento.
       for (const [pNum, noteText] of Object.entries(existingV2Notes)) {
-        if (noteText && typeof noteText === 'string') {
+        if (!noteText) continue;
+        if (typeof noteText === 'string') {
           if (!noteText.trim().startsWith('>')) {
             migratedNotes[pNum] = noteText;
           }
+        } else {
+          // Objeto PageSynthesis (ou similar): preserva o registro existente
+          migratedNotes[pNum] = noteText;
         }
       }
 
