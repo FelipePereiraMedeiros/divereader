@@ -449,6 +449,12 @@ export const NotebookView = {
                 HighlightService.updateHighlightNote(hPageNum, h.id, noteInput.value, { silent: true });
               }, 400);
             };
+            // Perder o foco grava na hora: evita perder a nota ao trocar de documento,
+            // fechar o Caderno ou recarregar dentro da janela do debounce.
+            noteInput.onblur = () => {
+              clearTimeout(inputTimeout);
+              HighlightService.updateHighlightNote(hPageNum, h.id, noteInput.value, { silent: true });
+            };
           }
 
           container.appendChild(card);
@@ -703,6 +709,10 @@ export const NotebookView = {
           const noteInput = item.querySelector('.global-quote-note-input');
           if (noteInput) {
             let noteTimer;
+            noteInput.onblur = () => {
+              clearTimeout(noteTimer);
+              HighlightService.updateHighlightNote(pageNum, h.id, noteInput.value, { silent: true });
+            };
             noteInput.oninput = () => {
               clearTimeout(noteTimer);
               noteTimer = setTimeout(() => {
