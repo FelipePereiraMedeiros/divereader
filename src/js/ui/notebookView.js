@@ -196,6 +196,18 @@ export const NotebookView = {
     if (DOM.btnCloseSidebar) {
       DOM.btnCloseSidebar.onclick = () => this.toggleSidebar(false);
     }
+
+    // Garante que a síntese em edição seja gravada antes de recarregar/fechar a aba
+    // (o debounce de 250ms não dispararia a tempo e a última digitação se perderia).
+    if (typeof window !== 'undefined' && !this._flushBound) {
+      this._flushBound = true;
+      const flush = () => this.flushPendingSynthesis();
+      window.addEventListener('beforeunload', flush);
+      window.addEventListener('pagehide', flush);
+      document.addEventListener('visibilitychange', () => {
+        if (document.visibilityState === 'hidden') flush();
+      });
+    }
   },
 
   /**
