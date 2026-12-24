@@ -36,6 +36,7 @@ export const READING_MODES = {
 
 export const EVENTS = {
   PAGE_CHANGED: 'page_changed',
+  PAGE_RENDERED: 'page_rendered',
   HIGHLIGHTS_UPDATED: 'highlights_updated',
   NOTES_UPDATED: 'notes_updated',
   DOCUMENT_LOADED: 'document_loaded',

@@ -58,6 +58,11 @@
           <i data-lucide="sun-moon" style="width: 16px; height: 16px"></i>
         </button>
 
+        <button id="btn-search" title="Buscar no documento (Ctrl+F)" aria-controls="search-panel" aria-expanded="false" disabled>
+          <i data-lucide="search" style="width: 16px; height: 16px"></i>
+          <span class="btn-text">Buscar</span>
+        </button>
+
         <button id="btn-read-aloud" title="Ouvir a página em voz alta (R)" disabled>
           <i data-lucide="volume-2" style="width: 16px; height: 16px"></i>
           <span class="btn-text">Ouvir</span>
@@ -124,6 +129,38 @@
       <div id="reading-progress-bar-container">
         <div id="reading-progress-bar" style="width: 0%;"></div>
       </div>
+      <!-- PAINEL DE BUSCA NO DOCUMENTO -->
+      <div id="search-panel" class="search-panel" role="search" aria-label="Buscar no documento" hidden>
+        <div class="search-panel-bar">
+          <div class="search-input-wrapper">
+            <i data-lucide="search" style="width: 14px; height: 14px; opacity: 0.6;"></i>
+            <input type="search" id="doc-search-input" placeholder="Buscar no documento" autocomplete="off"
+              spellcheck="false" enterkeyhint="search" aria-label="Buscar no documento"
+              aria-describedby="doc-search-status" />
+          </div>
+          <button type="button" id="btn-search-prev" class="btn-ghost btn-icon" title="Resultado anterior (Shift+Enter)" aria-label="Resultado anterior" disabled>
+            <i data-lucide="chevron-up" style="width: 18px; height: 18px"></i>
+          </button>
+          <button type="button" id="btn-search-next" class="btn-ghost btn-icon" title="Próximo resultado (Enter)" aria-label="Próximo resultado" disabled>
+            <i data-lucide="chevron-down" style="width: 18px; height: 18px"></i>
+          </button>
+          <button type="button" id="btn-search-close" class="btn-ghost btn-icon" title="Fechar busca (Esc)" aria-label="Fechar busca">
+            <i data-lucide="x" style="width: 18px; height: 18px"></i>
+          </button>
+        </div>
+        <div class="search-panel-status">
+          <span id="doc-search-status"></span>
+          <span id="doc-search-progress"></span>
+          <button type="button" id="btn-search-list" class="btn-ghost" aria-controls="doc-search-results" aria-expanded="true" hidden>Ocultar lista</button>
+        </div>
+        <span id="doc-search-announcer" class="sr-only" role="status"></span>
+        <div id="doc-search-results" class="search-panel-results">
+          <button type="button" id="btn-search-before" class="btn-ghost search-more" hidden></button>
+          <ol id="doc-search-list"></ol>
+          <button type="button" id="btn-search-after" class="btn-ghost search-more" hidden></button>
+        </div>
+      </div>
+
       <div id="book-container" tabindex="0" role="region" aria-label="Documento PDF" style="display: none">
         <div id="pdf-viewer">
           <!-- Páginas PDF renderizadas dinamicamente -->
@@ -505,6 +542,8 @@
               <div><dt><kbd>←</kbd> <kbd>K</kbd> <kbd>PgUp</kbd></dt><dd>Página anterior</dd></div>
               <div><dt><kbd>Home</kbd> / <kbd>End</kbd></dt><dd>Primeira / última página</dd></div>
               <div><dt><kbd>G</kbd></dt><dd>Ir para página…</dd></div>
+              <div><dt><kbd>Ctrl</kbd> <kbd>F</kbd></dt><dd>Buscar no documento</dd></div>
+              <div><dt><kbd>F3</kbd> / <kbd>Shift</kbd> <kbd>F3</kbd></dt><dd>Próximo / anterior resultado</dd></div>
             </dl>
           </div>
           <div class="shortcuts-group">
@@ -524,7 +563,7 @@
               <div><dt><kbd>F</kbd></dt><dd>Modo Foco</dd></div>
               <div><dt><kbd>R</kbd></dt><dd>Ouvir / pausar leitura em voz alta</dd></div>
               <div><dt><kbd>Shift</kbd> + <kbd>←</kbd> / <kbd>→</kbd></dt><dd>Frase anterior / próxima (ouvindo)</dd></div>
-              <div><dt><kbd>Esc</kbd></dt><dd>Parar leitura / fechar Caderno / sair do Foco</dd></div>
+              <div><dt><kbd>Esc</kbd></dt><dd>Parar leitura / fechar busca ou Caderno / sair do Foco</dd></div>
               <div><dt>Duplo clique no grifo</dt><dd>Excluir grifo</dd></div>
               <div><dt><kbd>?</kbd></dt><dd>Mostrar este painel</dd></div>
             </dl>

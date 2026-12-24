@@ -51,6 +51,22 @@ const SELECTOR_MAP = {
   btnExportBackup: 'btn-export-backup',
   importBackupInput: 'import-backup-input',
 
+  // Busca no documento
+  btnSearch: 'btn-search',
+  searchPanel: 'search-panel',
+  searchInput: 'doc-search-input',
+  btnSearchPrev: 'btn-search-prev',
+  btnSearchNext: 'btn-search-next',
+  btnSearchClose: 'btn-search-close',
+  btnSearchList: 'btn-search-list',
+  btnSearchBefore: 'btn-search-before',
+  btnSearchAfter: 'btn-search-after',
+  searchStatus: 'doc-search-status',
+  searchProgress: 'doc-search-progress',
+  searchAnnouncer: 'doc-search-announcer',
+  searchResults: 'doc-search-results',
+  searchList: 'doc-search-list',
+
   // Indicador Discreto, Barra Flutuante & Barra de Progresso
   indicator: 'discreet-indicator',
   floatingBar: 'floating-focus-bar',

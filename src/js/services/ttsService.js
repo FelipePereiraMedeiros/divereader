@@ -24,6 +24,18 @@ const fontHeightOf = (item) =>
   Math.hypot(item.transform[2], item.transform[3]) || Math.abs(item.height) || 10;
 
 /**
+ * Direção do texto e posição do item ao longo da linha e perpendicular a ela. No texto
+ * horizontal, `along` e `across` são o próprio x e y; em tabelas deitadas, acompanham o giro.
+ */
+const axesOf = (item) => {
+  const [a, b, , , x, y] = item.transform;
+  const len = Math.hypot(a, b) || 1;
+  const cos = a / len;
+  const sin = b / len;
+  return { cos, sin, along: x * cos + y * sin, across: y * cos - x * sin };
+};
+
+/**
  * Reconstrói o texto corrido de uma página a partir dos itens do PDF.js, registrando o
  * intervalo de caracteres de cada item para permitir o destaque da frase lida.
  * @param {Array} items textContent.items
@@ -32,16 +44,17 @@ const fontHeightOf = (item) =>
  */
 export function buildPageText(items, opts = {}) {
   const pageHeight = opts.pageHeight || 0;
-  const valid = (items || []).filter((it) => it && typeof it.str === 'string' && Array.isArray(it.transform));
+  // Itens vazios só marcam fim de linha; no começo de uma linha, impediam o espaço entre elas
+  const valid = (items || []).filter((it) => it?.str && typeof it.str === 'string' && Array.isArray(it.transform));
 
   // 1. Agrupa itens em linhas pela baseline
   const lines = [];
   let current = null;
   valid.forEach((item) => {
-    const y = item.transform[5];
+    const { across } = axesOf(item);
     const fh = fontHeightOf(item);
-    if (!current || Math.abs(y - current.y) > fh * 0.5) {
-      current = { y, fh, items: [] };
+    if (!current || Math.abs(across - current.across) > fh * 0.5) {
+      current = { across, y: item.transform[5], fh, items: [] };
       lines.push(current);
     }
     current.items.push(item);
@@ -73,7 +86,7 @@ export function buildPageText(items, opts = {}) {
       if (text.length > 0) {
         const isNewLine = idx === 0 && lineIdx > 0;
         if (isNewLine) {
-          const endsWithHyphen = /[\p{L}]-$/u.test(text);
+          const endsWithHyphen = /[\p{L}][-\u2010\u00AD]$/u.test(text);
           if (endsWithHyphen && /^\p{Ll}/u.test(str.trimStart())) {
             // "desenvolvi-" + "mento" → "desenvolvimento"
             text = text.slice(0, -1);
@@ -86,7 +99,7 @@ export function buildPageText(items, opts = {}) {
             text += ' ';
           }
         } else if (!/\s$/.test(text) && !/^\s/.test(str) && prevItem) {
-          const gap = item.transform[4] - (prevItem.transform[4] + (prevItem.width || 0));
+          const gap = axesOf(item).along - (axesOf(prevItem).along + (prevItem.width || 0));
           if (gap > fontHeightOf(item) * 0.15) text += ' ';
         }
       }
@@ -192,22 +205,35 @@ export function scoreVoice(voice, lang = 'pt-BR') {
 
 /**
  * Converte o trecho [start, end) de um item de texto em um retângulo normalizado (0..1) da página.
+ * `pageData.measure`, quando existe, dá a largura real das letras; sem ela, todas valem o mesmo.
  */
-function rectForSpanPart(span, start, end, viewport) {
+function rectForSpanPart(span, start, end, pageData) {
   const { item } = span;
+  const { viewport } = pageData;
   const len = Math.max(1, span.end - span.start);
+  const fractionAt = (offset) =>
+    pageData.measure
+      ? pageData.measure(item, pageData.text.slice(span.start, span.end), offset)
+      : offset / len;
+  let a = fractionAt(Math.max(start, span.start) - span.start);
+  let b = fractionAt(Math.min(end, span.end) - span.start);
+  if (item.dir === 'rtl') [a, b] = [1 - b, 1 - a];
+
   const fh = fontHeightOf(item);
-  const x = item.transform[4];
-  const y = item.transform[5];
   const w = item.width || 0;
-  const a = (Math.max(start, span.start) - span.start) / len;
-  const b = (Math.min(end, span.end) - span.start) / len;
+  const [, , , , x, y] = item.transform;
+  const { cos, sin } = axesOf(item);
+  const corners = [w * a, w * b].flatMap((u) =>
+    [-fh * 0.22, fh * 0.88].map((v) => [x + u * cos - v * sin, y + u * sin + v * cos]),
+  );
+  const xs = corners.map((c) => c[0]);
+  const ys = corners.map((c) => c[1]);
 
   const [x1, y1, x2, y2] = viewport.convertToViewportRectangle([
-    x + w * a,
-    y - fh * 0.22,
-    x + w * b,
-    y + fh * 0.88,
+    Math.min(...xs),
+    Math.min(...ys),
+    Math.max(...xs),
+    Math.max(...ys),
   ]);
   return {
     x: Math.min(x1, x2) / viewport.width,
@@ -225,7 +251,7 @@ export function sentenceRects(pageData, sentence) {
   const rects = [];
   pageData.spans.forEach((span) => {
     if (span.end <= sentence.start || span.start >= sentence.end) return;
-    const r = rectForSpanPart(span, sentence.start, sentence.end, pageData.viewport);
+    const r = rectForSpanPart(span, sentence.start, sentence.end, pageData);
     if (r.width > 0.001 && r.height > 0.001) rects.push(r);
   });
 

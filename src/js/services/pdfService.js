@@ -271,6 +271,8 @@ export const PdfService = {
     if (typeof onDrawHighlights === 'function') {
       onDrawHighlights(pageNum, highlightLayer);
     }
+
+    appState.emit(EVENTS.PAGE_RENDERED, { pageNum, wrapper });
   },
 
   /**

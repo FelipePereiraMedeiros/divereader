@@ -61,10 +61,54 @@
   font-size: 13px;
   color: var(--text-muted);
   max-width: 220px;
+  min-width: 0;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
   display: none;
+}
+
+/* A barra não quebra linha: em telas estreitas o título encolhe e os rótulos viram só ícone,
+   para que navegação e Caderno nunca fiquem fora da tela */
+.controls-group {
+  flex-shrink: 0;
+}
+
+.controls-group:first-child {
+  flex-shrink: 1;
+  min-width: 0;
+}
+
+.controls-group:first-child > :not(#file-title) {
+  flex-shrink: 0;
+}
+
+@media (min-width: 821px) and (max-width: 1500px) {
+  #btn-highlight .btn-text,
+  #btn-search .btn-text,
+  #btn-read-aloud .btn-text {
+    display: none;
+  }
+}
+
+@media (min-width: 821px) and (max-width: 1240px) {
+  .controls .btn-text {
+    display: none;
+  }
+}
+
+/* O zoom continua no controle flutuante, e o tema no botão que alterna os três */
+@media (max-width: 1100px) {
+  #theme-selector,
+  .controls #btn-zoom-out,
+  .controls #btn-zoom-preset,
+  .controls #btn-zoom-in {
+    display: none !important;
+  }
+
+  .controls .show-on-mobile {
+    display: inline-flex !important;
+  }
 }
 
 input[type="file"] {

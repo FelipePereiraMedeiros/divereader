@@ -33,6 +33,8 @@ export function setupKeyboardShortcuts({
   onToggleMenu,
   onToggleSidebar,
   onOpenPageJump,
+  onOpenSearch,
+  onSearchStep,
   onShowShortcuts,
   onEscape,
   onToggleReadAloud,
@@ -59,6 +61,21 @@ export function setupKeyboardShortcuts({
         } else {
           onChangeZoom(null, { reset: true });
         }
+        return;
+      }
+    }
+
+    // Busca no documento: vale também com o foco em campos de texto. Sem PDF aberto ou com um
+    // diálogo na frente, Ctrl+F continua sendo a busca do navegador.
+    if (appState.get('pdfDoc') && !document.querySelector('dialog[open]')) {
+      if ((e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey && e.key.toLowerCase() === 'f' && onOpenSearch) {
+        e.preventDefault();
+        onOpenSearch();
+        return;
+      }
+      if (e.key === 'F3' && onSearchStep) {
+        e.preventDefault();
+        onSearchStep(e.shiftKey ? -1 : 1);
         return;
       }
     }

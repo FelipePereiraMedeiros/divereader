@@ -43,6 +43,17 @@ describe('Leitura em voz alta: reconstrução do texto da página', () => {
     expect(text).toBe('desenvolvimento');
   });
 
+  it('item vazio no começo da linha não cola as palavras das duas linhas', () => {
+    const { text } = buildPageText([item('πρὸς τὸν θεόν.', 50, 700), item('', 50, 685), item('Termo', 50, 685)]);
+    expect(text).toBe('πρὸς τὸν θεόν. Termo');
+  });
+
+  it('texto deitado (tabela girada) também separa linhas e desfaz a hifenização', () => {
+    const deitado = (str, x, y) => ({ str, transform: [0, 12, -12, 0, x, y], width: str.length * 6, height: 12 });
+    const { text } = buildPageText([deitado('O desenvolvi-', 100, 50), deitado('mento da', 115, 50), deitado('tese', 130, 50)]);
+    expect(text).toBe('O desenvolvimento da tese');
+  });
+
   it('descarta cabeçalho, rodapé e número de página', () => {
     const { text } = buildPageText(
       [

@@ -11,6 +11,7 @@ import { PomodoroService } from './services/pomodoroService.js';
 import { BackupService } from './services/backupService.js';
 import { TtsService, scoreVoice } from './services/ttsService.js';
 import { NotebookView } from './ui/notebookView.js';
+import { SearchPanel } from './ui/searchPanel.js';
 import { QuickHighlightTooltip } from './ui/quickHighlight.js';
 import { showToast } from './ui/toast.js';
 import { DOM, refreshIcons } from './ui/dom.js';
@@ -53,6 +54,10 @@ export const App = {
     });
     QuickHighlightTooltip.init({
       onReadFromSelection: ({ pageNum, point }) => this.startReadAloud({ pageNum, point }),
+    });
+    SearchPanel.init({
+      onGoToPage: (pageNum, trackHistory) => this.bringPageIntoView(pageNum, trackHistory),
+      onClose: () => DOM.bookContainer?.focus({ preventScroll: true }),
     });
     this.initReadAloud();
 
@@ -287,6 +292,10 @@ export const App = {
       };
     }
 
+    if (DOM.btnSearch) {
+      DOM.btnSearch.onclick = () => (SearchPanel.isOpen() ? SearchPanel.close() : SearchPanel.open());
+    }
+
     if (DOM.btnToggleSidebar) {
       DOM.btnToggleSidebar.onclick = () => NotebookView.toggleSidebar();
     }
@@ -402,6 +411,8 @@ export const App = {
       onToggleMenu: () => this.toggleFocusMode(),
       onToggleSidebar: () => NotebookView.toggleSidebar(),
       onOpenPageJump: () => this.openPageJumpDialog(),
+      onOpenSearch: () => SearchPanel.open(),
+      onSearchStep: (delta) => (SearchPanel.isOpen() ? SearchPanel.step(delta) : SearchPanel.open()),
       onShowShortcuts: () => this.openShortcutsDialog(),
       onEscape: () => this.handleEscape(),
       onToggleReadAloud: () => this.startReadAloud(),
@@ -431,6 +442,8 @@ export const App = {
       const btn = e.target.closest('button, .file-upload-label');
       if (btn && !btn.closest('dialog')) {
         setTimeout(() => {
+          // Abrir a busca leva o foco para o campo: não o tira de lá
+          if (document.activeElement === DOM.searchInput) return;
           btn.blur();
           DOM.bookContainer?.focus({ preventScroll: true });
         }, 40);
@@ -551,6 +564,7 @@ export const App = {
    */
   closeCurrentDocument() {
     NotebookView.flushPendingSynthesis();
+    SearchPanel.reset();
     TtsService.reset();
     PdfService.cancelAllPendingRenders();
     this.continuousObserver?.disconnect();
@@ -588,6 +602,7 @@ export const App = {
       DOM.btnToggleFocus,
       DOM.themeSelector,
       DOM.btnHighlight,
+      DOM.btnSearch,
       DOM.pageInput,
       DOM.notepad,
       DOM.mobileBtnHighlight,
@@ -1492,11 +1507,15 @@ export const App = {
   },
 
   /**
-   * Esc: fecha o Caderno ou sai do Modo Foco, nesta ordem
+   * Esc: para a leitura, fecha a busca, fecha o Caderno ou sai do Modo Foco, nesta ordem
    */
   handleEscape() {
     if (TtsService.isActive()) {
       TtsService.stop();
+      return;
+    }
+    if (SearchPanel.isOpen()) {
+      SearchPanel.close();
       return;
     }
     if (appState.get('isSidebarOpen')) {
@@ -1554,16 +1573,38 @@ export const App = {
     if (page > total) page = total;
 
     const currentPage = appState.get('pageNum') || 1;
-    if (trackHistory && currentPage !== page) {
-      const stack = [...(appState.get('pageJumpHistoryStack') || [])];
-      stack.push(currentPage);
-      appState.set({ pageJumpHistory: currentPage, pageJumpHistoryStack: stack });
-    }
+    if (trackHistory && currentPage !== page) this.rememberPage(currentPage);
 
     this.closePageJumpDialog();
 
     // renderPages normaliza a página esquerda no modo livro aberto (duas páginas)
-    this.renderPages(page);
+    return this.renderPages(page);
+  },
+
+  /** Guarda a página para o "Voltar à pág." do salto de páginas */
+  rememberPage(pageNum) {
+    const stack = [...(appState.get('pageJumpHistoryStack') || []), pageNum];
+    appState.set({ pageJumpHistory: pageNum, pageJumpHistoryStack: stack });
+  },
+
+  /**
+   * Garante que a página esteja montada para mostrar um resultado de busca. No modo contínuo todas
+   * já estão: vai direto, sem a rolagem animada, que desenharia todas as páginas do caminho.
+   * @param {number} pageNum
+   * @param {boolean} trackHistory
+   */
+  async bringPageIntoView(pageNum, trackHistory) {
+    const wrapper = DOM.pdfViewer?.querySelector(`.page-wrapper[data-page="${pageNum}"]`);
+    if (appState.get('readingMode') !== READING_MODES.CONTINUOUS || !wrapper) {
+      if (!wrapper) await this.goToPage(pageNum, trackHistory);
+      return;
+    }
+    const current = appState.get('pageNum');
+    if (current === pageNum) return;
+    if (trackHistory) this.rememberPage(current);
+    this.holdContinuousTarget(pageNum, 1000);
+    this.onContinuousPageVisible(pageNum);
+    wrapper.scrollIntoView({ behavior: 'instant', block: 'start' });
   },
 
   /**
