@@ -860,6 +860,8 @@ export const App = {
   async renderPages(num, scrollTo = null) {
     const pdfDoc = appState.get('pdfDoc');
     if (!pdfDoc) return;
+    // Os campos do Caderno vão passar a ser de outra página
+    NotebookView.flushPendingSynthesis();
 
     const currentToken = ++this.renderToken;
     if (DOM.bookContainer) {

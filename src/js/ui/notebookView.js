@@ -193,6 +193,11 @@ export const NotebookView = {
       });
     }
 
+    if (DOM.notepadRight) {
+      const pad = DOM.notepadRight;
+      this.autoSaveField(pad, () => NoteService.savePageSynthesis(Number(pad.dataset.page), pad.value), 250);
+    }
+
     // Copiar Fichamento
     if (DOM.btnCopyGlobal) {
       DOM.btnCopyGlobal.onclick = async () => {
@@ -364,7 +369,7 @@ export const NotebookView = {
         filteredHighlights.forEach((h) => {
           const hPageNum = h.pageNum || pageNum;
           const card = document.createElement('div');
-          const colorKey = h.color || 'yellow';
+          const colorKey = this.COLOR_LABELS[h.color] ? h.color : 'yellow';
           card.className = `highlight-card color-${colorKey}`;
           card.dataset.highlightId = h.id;
 
@@ -388,7 +393,7 @@ export const NotebookView = {
                 type="text" 
                 placeholder="Adicionar nota a esta citação..." 
                 value="${this.escapeHtml(h.note || '')}" 
-                data-highlight-id="${h.id}"
+                data-highlight-id="${this.escapeHtml(h.id)}"
               />
             </div>
             <div class="highlight-actions">
@@ -488,9 +493,24 @@ export const NotebookView = {
       if (!isEditingSamePage) {
         DOM.notepad.value = NoteService.getPageSynthesis(pageNum);
       }
-      DOM.notepad.placeholder = isSingle
-        ? `Escreva suas sínteses e reflexões sobre a página ${pageNum}...`
-        : `Escreva suas sínteses e reflexões sobre as páginas ${pageNum}–${pageNum + 1}...`;
+      DOM.notepad.dataset.page = String(pageNum);
+      DOM.notepad.placeholder = `Escreva suas sínteses e reflexões sobre a página ${pageNum}...`;
+      if (DOM.notepadLabel) DOM.notepadLabel.textContent = `Página ${pageNum}`;
+    }
+
+    // Com duas páginas abertas, cada uma tem o próprio campo: a síntese vai para a página certa
+    if (DOM.notepadRight) {
+      const rightPage = pageNum + 1;
+      const hasRight = !isSingle && rightPage <= appState.get('totalPages');
+      DOM.notepadRight.hidden = !hasRight;
+      if (DOM.notepadRightLabel) {
+        DOM.notepadRightLabel.hidden = !hasRight;
+        DOM.notepadRightLabel.textContent = `Página ${rightPage}`;
+      }
+      const isEditing = document.activeElement === DOM.notepadRight && DOM.notepadRight.dataset.page === String(rightPage);
+      if (!isEditing) DOM.notepadRight.value = NoteService.getPageSynthesis(rightPage);
+      DOM.notepadRight.dataset.page = String(rightPage);
+      DOM.notepadRight.placeholder = `Escreva suas sínteses e reflexões sobre a página ${rightPage}...`;
     }
 
     // Atualiza aba global ou sumário se estiver ativa
@@ -674,7 +694,7 @@ export const NotebookView = {
 
         matchingHighlights.forEach((h) => {
           const item = document.createElement('div');
-          const colorKey = h.color || 'yellow';
+          const colorKey = this.COLOR_LABELS[h.color] ? h.color : 'yellow';
           item.className = `global-quote-item color-${colorKey}`;
           const badgeLabel = this.COLOR_LABELS[colorKey] || '🟡 Conceito';
           const highlightedQuote = this.highlightMatch(h.text, searchQuery);
@@ -691,7 +711,7 @@ export const NotebookView = {
                 class="global-quote-note-input" 
                 placeholder="Adicionar nota a este grifo..." 
                 value="${this.escapeHtml(h.note || '')}" 
-                data-highlight-id="${h.id}"
+                data-highlight-id="${this.escapeHtml(h.id)}"
                 data-page-num="${pageNum}"
               />
             </div>
@@ -729,13 +749,11 @@ export const NotebookView = {
               noteInput,
               () => {
                 HighlightService.updateHighlightNote(pageNum, h.id, noteInput.value, { silent: true });
-                if (appState.get('pageNum') === pageNum) {
-                  const cardInput = (DOM.highlightsContainer || document).querySelector(
-                    `input[data-highlight-id="${h.id}"]`,
-                  );
-                  if (cardInput && cardInput.value !== noteInput.value) {
-                    cardInput.value = noteInput.value;
-                  }
+                const cardInput = (DOM.highlightsContainer || document).querySelector(
+                  `input[data-highlight-id="${h.id}"]`,
+                );
+                if (cardInput && cardInput.value !== noteInput.value) {
+                  cardInput.value = noteInput.value;
                 }
               },
               300,
@@ -802,9 +820,9 @@ export const NotebookView = {
             synthTextarea,
             () => {
               NoteService.savePageSynthesis(pageNum, synthTextarea.value);
-              if (appState.get('pageNum') === pageNum && DOM.notepad) {
-                DOM.notepad.value = synthTextarea.value;
-              }
+              [DOM.notepad, DOM.notepadRight].forEach((pad) => {
+                if (pad?.dataset.page === String(pageNum)) pad.value = synthTextarea.value;
+              });
             },
             300,
           );
