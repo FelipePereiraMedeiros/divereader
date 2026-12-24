@@ -23,6 +23,7 @@ import { EVENTS, ZOOM_LIMITS, ZOOM_MODES, READING_MODES, THEMES } from './consta
 export const App = {
   focusTimer: null,
   renderToken: 0,
+  loadToken: 0,
   indicatorTimer: null,
   continuousObserver: null,
   continuousUnloadObserver: null,
@@ -464,31 +465,120 @@ export const App = {
    * @param {boolean} isFromCache
    */
   async loadPdfBuffer(arrayBuffer, fileName, fileSize, isFromCache = false) {
-    const fileKey = Storage.generateFileKey(fileName, fileSize);
+    const loadToken = ++this.loadToken;
+    if (DOM.loadingText) DOM.loadingText.textContent = `Abrindo "${fileName}"...`;
+    if (DOM.loading) DOM.loading.style.display = 'flex';
 
+    try {
+      // Nada do documento aberto muda até o novo carregar: se o arquivo estiver corrompido, a
+      // leitura segue como estava e as anotações continuam indo para o documento certo.
+      const fileKey = await Storage.resolveFileKey(fileName, fileSize, arrayBuffer);
+      const pdfDoc = await PdfService.loadDocument(arrayBuffer);
+      const outline = await PdfService.getOutline(pdfDoc);
+      if (loadToken !== this.loadToken) {
+        // Outro arquivo foi escolhido enquanto este abria
+        pdfDoc.destroy?.();
+        return;
+      }
+
+      // O PDF.js copia os bytes para o worker, então o mesmo buffer serve para o cache
+      if (!isFromCache) {
+        cachePdfDocument(fileKey, fileName, fileSize, arrayBuffer).catch((err) => {
+          console.warn('Falha ao salvar no cache IndexedDB:', err);
+        });
+      }
+
+      this.closeCurrentDocument();
+      this.showReader(fileName);
+
+      const savedPrefs = Storage.loadDocPreferences(fileKey);
+      appState.set({
+        fileName,
+        fileKey,
+        pdfDoc,
+        outline,
+        totalPages: pdfDoc.numPages,
+        highlights: Storage.loadHighlights(fileKey),
+        manualNotes: Storage.loadManualNotes(fileKey),
+        pageJumpHistory: null,
+        pageJumpHistoryStack: [],
+        zoomLevel: typeof savedPrefs?.zoomLevel === 'number' ? savedPrefs.zoomLevel : 1.0,
+        ...(savedPrefs?.zoomMode && { zoomMode: savedPrefs.zoomMode }),
+        ...(savedPrefs?.readingMode && { readingMode: savedPrefs.readingMode }),
+      });
+
+      let pageNum = Storage.loadPage(fileKey) || 1;
+      if (!appState.isSinglePageMode() && pageNum % 2 === 0) {
+        pageNum -= 1;
+      }
+      appState.set({ pageNum });
+
+      if (DOM.totalPages) DOM.totalPages.textContent = String(pdfDoc.numPages);
+      if (DOM.pageInput) DOM.pageInput.max = String(pdfDoc.numPages);
+      if (DOM.mobilePageText) DOM.mobilePageText.textContent = `Pág. ${pageNum}/${pdfDoc.numPages}`;
+
+      this.updateReadingModeUI();
+      this.updateBodyMode();
+      this.updateZoomUI();
+      await this.renderPages(pageNum);
+
+      showToast(
+        isFromCache
+          ? 'Sessão anterior restaurada com sucesso!'
+          : 'Documento carregado e pronto para estudo!',
+        'check-circle-2'
+      );
+    } catch (error) {
+      if (loadToken !== this.loadToken) return;
+      console.error('Erro ao carregar PDF:', error);
+      const isPassword = error?.name === 'PasswordException';
+      showToast(
+        isPassword
+          ? 'Este PDF é protegido por senha e não pode ser aberto.'
+          : 'Não foi possível abrir este PDF. O arquivo pode estar corrompido.',
+        'alert-circle',
+        4500,
+      );
+    } finally {
+      if (loadToken === this.loadToken && DOM.loading) DOM.loading.style.display = 'none';
+    }
+  },
+
+  /**
+   * Encerra o documento aberto: grava o que estiver pendente e libera páginas e worker.
+   * Sem isso, cada PDF aberto deixava um worker vivo, e no modo contínuo um documento com o mesmo
+   * número de páginas do anterior aproveitava as páginas já montadas e mostrava o PDF antigo.
+   */
+  closeCurrentDocument() {
     NotebookView.flushPendingSynthesis();
     TtsService.reset();
-    appState.set({
-      fileName,
-      fileKey,
-      zoomLevel: 1.0,
-      pageJumpHistory: null,
-      pageJumpHistoryStack: [],
-    });
+    PdfService.cancelAllPendingRenders();
+    this.continuousObserver?.disconnect();
+    this.continuousUnloadObserver?.disconnect();
+    this.continuousObserver = null;
+    this.continuousUnloadObserver = null;
+    DOM.pdfViewer?.classList.remove('mode-continuous');
+    DOM.pdfViewer?.replaceChildren();
+    appState.get('pdfDoc')?.destroy?.();
+    appState.set({ pdfDoc: null });
+  },
 
+  /**
+   * Troca a tela inicial pela área de leitura e libera os controles
+   * @param {string} fileName
+   */
+  showReader(fileName) {
     if (DOM.fileTitle) {
       DOM.fileTitle.textContent = fileName;
       DOM.fileTitle.title = fileName;
       DOM.fileTitle.style.display = 'block';
     }
     document.title = `${fileName.replace(/\.pdf$/i, '')} · DiveReader`;
-    if (DOM.loadingText) DOM.loadingText.textContent = `Abrindo "${fileName}"...`;
 
     if (DOM.emptyState) DOM.emptyState.style.display = 'none';
     if (DOM.bookContainer) DOM.bookContainer.style.display = 'flex';
     if (DOM.sidebar) DOM.sidebar.style.display = 'flex';
 
-    // Habilita botões e inputs
     [
       DOM.btnZoomOut,
       DOM.btnZoomIn,
@@ -517,87 +607,6 @@ export const App = {
       DOM.zoomHud.inert = false;
     }
     if (DOM.btnReadAloud) DOM.btnReadAloud.disabled = !TtsService.supported;
-
-    if (DOM.loading) DOM.loading.style.display = 'flex';
-
-    try {
-      const resolvedKey = await Storage.resolveFileKey(fileName, fileSize, arrayBuffer);
-      appState.set({ fileKey: resolvedKey });
-
-      // Persiste no cache IndexedDB com buffer clonado para evitar erro de buffer detached caso o worker o transfira
-      if (!isFromCache) {
-        const bufferClone = arrayBuffer.slice(0);
-        cachePdfDocument(resolvedKey, fileName, fileSize, bufferClone).catch((err) => {
-          console.warn('Falha ao salvar no cache IndexedDB:', err);
-        });
-      }
-
-      const pdfDoc = await PdfService.loadDocument(arrayBuffer);
-      const outline = await PdfService.getOutline(pdfDoc);
-
-      const savedPage = Storage.loadPage(resolvedKey);
-      const savedHighlights = Storage.loadHighlights(resolvedKey);
-      const savedNotes = Storage.loadManualNotes(resolvedKey);
-      const savedPrefs = Storage.loadDocPreferences(resolvedKey);
-
-      if (savedPrefs) {
-        if (typeof savedPrefs.zoomLevel === 'number') appState.set({ zoomLevel: savedPrefs.zoomLevel });
-        if (savedPrefs.zoomMode) appState.set({ zoomMode: savedPrefs.zoomMode });
-        if (savedPrefs.readingMode) appState.set({ readingMode: savedPrefs.readingMode });
-      }
-
-      let pageNum = savedPage || 1;
-      if (!appState.isSinglePageMode() && pageNum % 2 === 0) {
-        pageNum -= 1;
-      }
-
-      appState.set({
-        pdfDoc,
-        outline,
-        pageNum,
-        totalPages: pdfDoc.numPages,
-        highlights: savedHighlights,
-        manualNotes: savedNotes,
-      });
-
-      if (DOM.totalPages) DOM.totalPages.textContent = String(pdfDoc.numPages);
-      if (DOM.pageInput) DOM.pageInput.max = String(pdfDoc.numPages);
-      if (DOM.mobilePageText) DOM.mobilePageText.textContent = `Pág. ${pageNum}/${pdfDoc.numPages}`;
-      if (DOM.mobileBtnPage) DOM.mobileBtnPage.disabled = false;
-
-      this.updateReadingModeUI();
-      this.updateBodyMode();
-      this.updateZoomUI();
-      await this.renderPages(pageNum);
-
-      showToast(
-        isFromCache
-          ? 'Sessão anterior restaurada com sucesso!'
-          : 'Documento carregado e pronto para estudo!',
-        'check-circle-2'
-      );
-    } catch (error) {
-      console.error('Erro ao carregar PDF:', error);
-      const isPassword = error?.name === 'PasswordException';
-      showToast(
-        isPassword
-          ? 'Este PDF é protegido por senha e não pode ser aberto.'
-          : 'Não foi possível abrir este PDF. O arquivo pode estar corrompido.',
-        'alert-circle',
-        4500,
-      );
-      if (!appState.get('pdfDoc')) {
-        if (DOM.emptyState) DOM.emptyState.style.display = 'flex';
-        if (DOM.bookContainer) DOM.bookContainer.style.display = 'none';
-        if (DOM.zoomHud) {
-          DOM.zoomHud.classList.add('hidden');
-          DOM.zoomHud.inert = true;
-        }
-        document.title = 'DiveReader Pro | O Leitor Definitivo para Estudos';
-      }
-    } finally {
-      if (DOM.loading) DOM.loading.style.display = 'none';
-    }
   },
 
   /**

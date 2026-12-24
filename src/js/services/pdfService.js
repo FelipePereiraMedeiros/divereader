@@ -36,7 +36,12 @@ export const PdfService = {
     // vetor da CVE-2024-4367 (execução de código a partir do FontMatrix de uma fonte do PDF)
     // sem precisar trocar a versão do PDF.js. A renderização segue pelo caminho sem eval.
     const loadingTask = window.pdfjsLib.getDocument({ data: arrayBuffer, isEvalSupported: false });
-    return loadingTask.promise;
+    try {
+      return await loadingTask.promise;
+    } catch (error) {
+      loadingTask.destroy?.(); // encerra o worker criado para o arquivo que não abriu
+      throw error;
+    }
   },
 
   /**
