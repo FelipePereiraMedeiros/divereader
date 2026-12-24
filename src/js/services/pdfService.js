@@ -166,6 +166,29 @@ export const PdfService = {
   },
 
   /**
+   * Esvazia uma página que saiu de vista e devolve a memória dela: o canvas e as imagens que o
+   * PDF.js guarda decodificadas (vários MB por página em livros digitalizados).
+   * @param {HTMLElement} wrapper
+   */
+  releasePageWrapper(wrapper) {
+    const pageNum = parseInt(wrapper.dataset.page, 10);
+    activeRenderTasks.get(pageNum)?.cancel?.();
+    // Zerar o canvas libera a memória na hora, sem esperar o coletor de lixo (Safari/iOS)
+    wrapper.querySelectorAll('canvas').forEach((canvas) => {
+      canvas.width = 0;
+      canvas.height = 0;
+    });
+    wrapper.replaceChildren();
+    wrapper.dataset.rendered = 'false';
+    wrapper.classList.add('page-placeholder');
+    appState
+      .get('pdfDoc')
+      ?.getPage?.(pageNum)
+      .then((page) => page.cleanup?.())
+      .catch(() => {});
+  },
+
+  /**
    * Constrói placeholder com dimensões exatas da página para layout rápido e scroll virtualizado
    * @param {number} pageNum
    * @param {boolean} forceSingle

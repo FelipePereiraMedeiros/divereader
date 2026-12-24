@@ -29,6 +29,8 @@ export const App = {
   continuousZoomLevel: null,
   continuousZoomMode: null,
   continuousContainerWidth: 0,
+  continuousTarget: null,
+  continuousTargetTimer: null,
   resizeTimer: null,
   zoomDebounceTimer: null,
   prefetchTimer: null,
@@ -88,10 +90,15 @@ export const App = {
   setupContinuousPageTracking() {
     const container = DOM.bookContainer;
     if (!container) return;
+    // Rolagem feita pela própria pessoa cancela o destino pendente dos botões de página
+    ['wheel', 'touchstart', 'pointerdown'].forEach((type) =>
+      container.addEventListener(type, () => (this.continuousTarget = null), { passive: true }),
+    );
     let ticking = false;
     container.addEventListener(
       'scroll',
       () => {
+        if (this.continuousTarget !== null) this.holdContinuousTarget(this.continuousTarget, 200);
         if (ticking || appState.get('readingMode') !== READING_MODES.CONTINUOUS) return;
         ticking = true;
         requestAnimationFrame(() => {
@@ -120,6 +127,18 @@ export const App = {
       },
       { passive: true },
     );
+  },
+
+  /**
+   * Enquanto a rolagem animada até `pageNum` não termina, as páginas de passagem não podem virar
+   * a página atual: era isso que fazia toques rápidos em "próxima" avançarem menos que o pedido.
+   * @param {number} pageNum
+   * @param {number} ms tempo sem rolagem para considerar que ela terminou
+   */
+  holdContinuousTarget(pageNum, ms) {
+    this.continuousTarget = pageNum;
+    clearTimeout(this.continuousTargetTimer);
+    this.continuousTargetTimer = setTimeout(() => (this.continuousTarget = null), ms);
   },
 
   /**
@@ -616,8 +635,6 @@ export const App = {
     if (DOM.mobileBtnPage) DOM.mobileBtnPage.disabled = false;
 
     try {
-      PdfService.cancelAllPendingRenders();
-
       if (isContinuous) {
         await this.renderContinuousMode(targetPage, currentToken);
       } else {
@@ -636,6 +653,8 @@ export const App = {
    * Renderização em modo paginado (Página única ou Livro aberto de duas páginas)
    */
   async renderPagedMode(leftPageNum, targetPage, totalPages, singlePage, currentToken) {
+    PdfService.cancelAllPendingRenders();
+    this.continuousTarget = null;
     this.continuousZoomLevel = null;
     this.continuousZoomMode = null;
     this.continuousContainerWidth = 0;
@@ -701,8 +720,10 @@ export const App = {
 
     // Troca atômica de conteúdo sem flash/piscada de tela branca
     if (DOM.pdfViewer) {
+      const previous = [...DOM.pdfViewer.querySelectorAll('.page-wrapper[data-rendered="true"]')];
       DOM.pdfViewer.classList.remove('mode-continuous');
       DOM.pdfViewer.replaceChildren(...wrappers);
+      previous.forEach((wrapper) => PdfService.releasePageWrapper(wrapper));
     }
 
     this.updatePageProgressUI(indicatorText, singlePage ? targetPage : Math.min(totalPages, leftPageNum + 1), totalPages);
@@ -751,6 +772,7 @@ export const App = {
     if (isContinuousMounted && !layoutNeedsUpdate) {
       const targetWrapper = DOM.pdfViewer?.querySelector(`.page-wrapper[data-page="${targetPage}"]`);
       if (targetWrapper) {
+        this.holdContinuousTarget(targetPage, 1000);
         targetWrapper.scrollIntoView({ behavior: 'smooth', block: 'start' });
       }
       TtsService.handleUserNavigation([targetPage]);
@@ -760,6 +782,9 @@ export const App = {
       return;
     }
 
+    // Só a partir daqui as páginas são redesenhadas. Cancelar na navegação pura, acima, deixava
+    // em branco as páginas que ainda estavam sendo desenhadas durante a rolagem.
+    PdfService.cancelAllPendingRenders();
     this.continuousZoomLevel = currentZoom;
     this.continuousZoomMode = currentMode;
     this.continuousContainerWidth = containerWidth;
@@ -805,9 +830,7 @@ export const App = {
                   (p, layer) => HighlightService.drawPageHighlights(p, layer),
                 );
               } else if (wrapper.dataset.rendered === 'true') {
-                wrapper.replaceChildren();
-                wrapper.dataset.rendered = 'false';
-                wrapper.classList.add('page-placeholder');
+                PdfService.releasePageWrapper(wrapper);
               }
             } catch (err) {
               console.warn('Erro ao atualizar página no zoom contínuo:', pageNum, err);
@@ -920,9 +943,7 @@ export const App = {
         entries.forEach((entry) => {
           const wrapper = entry.target;
           if (!entry.isIntersecting && wrapper.dataset.rendered === 'true') {
-            wrapper.replaceChildren();
-            wrapper.dataset.rendered = 'false';
-            wrapper.classList.add('page-placeholder');
+            PdfService.releasePageWrapper(wrapper);
           }
         });
       },
@@ -932,6 +953,7 @@ export const App = {
   },
 
   onContinuousPageVisible(pageNum) {
+    if (this.continuousTarget !== null && pageNum !== this.continuousTarget) return;
     const current = appState.get('pageNum');
     if (current === pageNum) return;
 
