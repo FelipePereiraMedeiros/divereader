@@ -55,9 +55,10 @@ describe('Troca de documento', () => {
   it('se dois arquivos são escolhidos em seguida, vale o último', async () => {
     let liberar;
     const lento = novoPdf(3);
-    vi.spyOn(PdfService, 'loadDocument')
-      .mockReturnValueOnce(new Promise((resolve) => (liberar = () => resolve(lento))))
-      .mockResolvedValueOnce(novoPdf(7));
+    // Pelo tamanho, e não pela ordem: o cálculo da chave do segundo arquivo pode terminar antes
+    vi.spyOn(PdfService, 'loadDocument').mockImplementation(async (buffer) =>
+      buffer.byteLength === 8 ? new Promise((resolve) => (liberar = () => resolve(lento))) : novoPdf(7),
+    );
     const primeira = App.loadPdfBuffer(new ArrayBuffer(8), 'lento.pdf', 8);
     await App.loadPdfBuffer(new ArrayBuffer(9), 'rapido.pdf', 9);
     await vi.waitFor(() => expect(liberar).toBeTypeOf('function'));
