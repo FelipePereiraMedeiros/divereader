@@ -44,109 +44,54 @@ export async function getDB() {
 }
 
 /**
- * Salva o ArrayBuffer do arquivo PDF no cache persistente do IndexedDB
+ * Executa uma operação e espera a transação terminar. Falta de espaço costuma aparecer só no fim
+ * da transação, depois de a escrita já ter respondido com sucesso.
+ * @param {IDBTransactionMode} mode
+ * @param {(store: IDBObjectStore) => IDBRequest} operation
+ * @returns {Promise<any>} resultado da operação
+ */
+async function runInStore(mode, operation) {
+  const db = await getDB();
+  return new Promise((resolve, reject) => {
+    const tx = db.transaction(PDF_STORE, mode);
+    const request = operation(tx.objectStore(PDF_STORE));
+    tx.oncomplete = () => resolve(request.result);
+    tx.onabort = () => reject(tx.error || request.error);
+  });
+}
+
+/**
+ * Guarda o PDF para reabrir sem pedir o arquivo
  * @param {string} key Identificador único do documento (dr2_sha_... ou dr2_nome_tam)
  * @param {string} fileName Nome original do arquivo
  * @param {number} fileSize Tamanho em bytes
  * @param {ArrayBuffer} arrayBuffer Dados brutos do PDF
- * @returns {Promise<boolean>}
+ * @returns {Promise<void>} rejeita com QuotaExceededError se faltar espaço
  */
 export async function cachePdfDocument(key, fileName, fileSize, arrayBuffer) {
+  await runInStore('readwrite', (store) =>
+    store.put({ key, fileName, fileSize, arrayBuffer, updatedAt: Date.now() }),
+  );
+}
+
+/**
+ * Chaves dos PDFs guardados (sem carregar os arquivos na memória)
+ * @returns {Promise<string[]>}
+ */
+export async function listCachedKeys() {
   try {
-    const db = await getDB();
-    return new Promise((resolve) => {
-      const tx = db.transaction(PDF_STORE, 'readwrite');
-      const store = tx.objectStore(PDF_STORE);
-
-      const record = {
-        key,
-        fileName,
-        fileSize,
-        arrayBuffer,
-        updatedAt: Date.now(),
-      };
-
-      const req = store.put(record);
-      req.onsuccess = () => {
-        // Mantém no máximo 3 documentos recentes (LRU)
-        pruneOldPdfCache(db, 3).catch(() => {});
-        resolve(true);
-      };
-      req.onerror = () => resolve(false);
-    });
+    return await runInStore('readonly', (store) => store.getAllKeys());
   } catch (err) {
-    console.warn('Falha ao salvar PDF no IndexedDB:', err);
-    return false;
+    return [];
   }
 }
 
 /**
- * Remove documentos antigos excedentes para evitar consumo excessivo de memória/cota
- * @param {IDBDatabase} db
- * @param {number} maxItems
+ * Apaga um PDF guardado. Grifos e notas ficam no localStorage e não são tocados.
+ * @param {string} key
  */
-async function pruneOldPdfCache(db, maxItems = 3) {
-  try {
-    const tx = db.transaction(PDF_STORE, 'readwrite');
-    const store = tx.objectStore(PDF_STORE);
-    if (!store.indexNames.contains('updatedAt')) return;
-
-    const countReq = store.count();
-    countReq.onsuccess = () => {
-      let count = countReq.result;
-      if (count > maxItems) {
-        const index = store.index('updatedAt');
-        const cursorReq = index.openCursor(null, 'next'); // Mais antigos primeiro
-        cursorReq.onsuccess = (e) => {
-          const cursor = e.target.result;
-          if (cursor && count > maxItems) {
-            cursor.delete();
-            count--;
-            cursor.continue();
-          }
-        };
-      }
-    };
-  } catch (e) {}
-}
-
-/**
- * Obtém o último documento PDF armazenado no cache local via cursor (sem carregar todos em memória)
- * @returns {Promise<{ key: string, fileName: string, fileSize: number, arrayBuffer: ArrayBuffer, updatedAt: number }|null>}
- */
-export async function getLastCachedPdf() {
-  try {
-    const db = await getDB();
-    return new Promise((resolve) => {
-      const tx = db.transaction(PDF_STORE, 'readonly');
-      const store = tx.objectStore(PDF_STORE);
-
-      if (store.indexNames.contains('updatedAt')) {
-        const index = store.index('updatedAt');
-        const req = index.openCursor(null, 'prev'); // Documento mais recente primeiro
-        req.onsuccess = (e) => {
-          const cursor = e.target.result;
-          if (cursor) {
-            resolve(cursor.value);
-          } else {
-            resolve(null);
-          }
-        };
-        req.onerror = () => resolve(null);
-      } else {
-        const req = store.getAll();
-        req.onsuccess = () => {
-          const list = req.result || [];
-          if (list.length === 0) return resolve(null);
-          list.sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0));
-          resolve(list[0]);
-        };
-        req.onerror = () => resolve(null);
-      }
-    });
-  } catch (err) {
-    return null;
-  }
+export async function deleteCachedPdf(key) {
+  await runInStore('readwrite', (store) => store.delete(key));
 }
 
 /**

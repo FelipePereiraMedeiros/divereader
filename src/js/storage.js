@@ -5,7 +5,54 @@
 import { STORAGE_PREFIX } from './constants.js';
 import { Highlight } from './models/Highlight.js';
 
+const RECENTS_KEY = `${STORAGE_PREFIX}recentes`;
+/** Chaves com o prefixo do app que não pertencem a um documento */
+const GLOBAL_KEYS = [`${STORAGE_PREFIX}theme`, RECENTS_KEY, `${STORAGE_PREFIX}tts_voice`, `${STORAGE_PREFIX}tts_rate`];
+
 export const Storage = {
+  /**
+   * Documentos recentes, do último aberto para o mais antigo. A lista também vem de backups, então
+   * entradas malformadas são descartadas.
+   * @returns {Array<{ key: string, fileName: string, fileSize: number, totalPages: number, openedAt: number }>}
+   */
+  loadRecents() {
+    try {
+      const list = JSON.parse(localStorage.getItem(RECENTS_KEY)) || [];
+      return list
+        .filter((e) => typeof e?.key === 'string' && e.key.startsWith(STORAGE_PREFIX) && typeof e.fileName === 'string')
+        .map((e) => ({
+          key: e.key,
+          fileName: e.fileName,
+          fileSize: Number(e.fileSize) || 0,
+          totalPages: Number(e.totalPages) || 0,
+          openedAt: Number(e.openedAt) || 0,
+        }))
+        .sort((a, b) => b.openedAt - a.openedAt);
+    } catch (e) {
+      return [];
+    }
+  },
+
+  /** @param {Array} list */
+  saveRecents(list) {
+    try {
+      localStorage.setItem(RECENTS_KEY, JSON.stringify(list));
+    } catch (e) {
+      console.warn('Erro ao salvar documentos recentes:', e);
+    }
+  },
+
+  /**
+   * Há grifos ou sínteses guardados sob esta chave?
+   * @param {string} fileKey
+   */
+  hasStudyData(fileKey) {
+    return ['_highlights_v2', '_notes_v2'].some((suffix) => {
+      const raw = localStorage.getItem(`${fileKey}${suffix}`);
+      return Boolean(raw) && raw !== '{}';
+    });
+  },
+
   /**
    * Gera a chave única para o documento PDF
    * @param {string} fileName
@@ -457,7 +504,7 @@ export const Storage = {
     // 1. Coleta todas as chaves do DiveReader
     for (let i = 0; i < localStorage.length; i++) {
       const key = localStorage.key(i);
-      if (key && key.startsWith(STORAGE_PREFIX) && key !== 'dr2_theme') {
+      if (key && key.startsWith(STORAGE_PREFIX) && !GLOBAL_KEYS.includes(key)) {
         const val = localStorage.getItem(key);
         dataMap[key] = val;
 
@@ -472,7 +519,7 @@ export const Storage = {
         if (baseKey.startsWith(STORAGE_PREFIX)) {
           discoveredFileKeys.add(baseKey);
         }
-      } else if (key === 'dr2_theme') {
+      } else if (GLOBAL_KEYS.includes(key)) {
         dataMap[key] = localStorage.getItem(key);
       }
     }
@@ -526,11 +573,23 @@ export const Storage = {
           stringValue = String(val);
         }
 
-        localStorage.setItem(key, stringValue);
+        if (key === RECENTS_KEY) {
+          // Junta com os recentes deste aparelho em vez de substituí-los
+          const local = this.loadRecents();
+          localStorage.setItem(key, stringValue);
+          const merged = new Map();
+          [...this.loadRecents(), ...local].forEach((entry) => {
+            const known = merged.get(entry.key);
+            if (!known || known.openedAt < entry.openedAt) merged.set(entry.key, entry);
+          });
+          this.saveRecents([...merged.values()]);
+        } else {
+          localStorage.setItem(key, stringValue);
+        }
         count++;
 
         // Descobre as chaves dos documentos importados
-        if (key !== 'dr2_theme') {
+        if (!GLOBAL_KEYS.includes(key)) {
           const baseKey = key
             .replace(/_highlights_v2$/, '')
             .replace(/_notes_v2$/, '')

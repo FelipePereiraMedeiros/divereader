@@ -9,19 +9,25 @@ import { HighlightService } from './services/highlightService.js';
 import { NoteService } from './services/noteService.js';
 import { PomodoroService } from './services/pomodoroService.js';
 import { BackupService } from './services/backupService.js';
+import { RecentsService } from './services/recentsService.js';
 import { TtsService, scoreVoice } from './services/ttsService.js';
 import { NotebookView } from './ui/notebookView.js';
 import { SearchPanel } from './ui/searchPanel.js';
 import { QuickHighlightTooltip } from './ui/quickHighlight.js';
+import { renderRecents } from './ui/recentsView.js';
 import { showToast } from './ui/toast.js';
 import { DOM, refreshIcons } from './ui/dom.js';
 import { setupKeyboardShortcuts } from './events/keyboard.js';
 import { setupMouseEvents, applyFocalZoom } from './events/mouse.js';
 import { setupTouchAndGestures } from './events/touch.js';
-import { cachePdfDocument, getLastCachedPdf } from './storage/indexedDB.js';
+import { getCachedPdfByKey } from './storage/indexedDB.js';
 import { EVENTS, ZOOM_LIMITS, ZOOM_MODES, READING_MODES, THEMES } from './constants.js';
 
+/** Documento aberto nesta aba: recarregar uma aba não a troca pelo documento de outra */
+const TAB_DOCUMENT_KEY = 'dr2_aba_documento';
+
 export const App = {
+  expectedDocument: null,
   focusTimer: null,
   renderToken: 0,
   loadToken: 0,
@@ -78,15 +84,99 @@ export const App = {
 
     console.log('DiveReader Pro 2.0 inicializado com sucesso.');
 
-    // Restauração de sessão persistente via cache IndexedDB
+    await this.restoreSession();
+  },
+
+  /**
+   * Reabre o documento desta aba ou, numa aba nova, o último lido que esteja guardado. Se não
+   * houver, mostra os recentes na tela inicial.
+   */
+  async restoreSession() {
     try {
-      const cached = await getLastCachedPdf();
-      if (cached && cached.arrayBuffer && !appState.get('pdfDoc')) {
-        await this.loadPdfBuffer(cached.arrayBuffer, cached.fileName, cached.fileSize, true);
+      await RecentsService.syncWithCache();
+      const cached = (await RecentsService.list()).filter((entry) => entry.isCached);
+      const tabKey = sessionStorage.getItem(TAB_DOCUMENT_KEY);
+      const last = cached.find((entry) => entry.key === tabKey) || cached[0];
+      if (last && !appState.get('pdfDoc')) {
+        await this.openCachedPdf(last, 'Sessão anterior restaurada com sucesso!');
       }
     } catch (err) {
       console.warn('Não foi possível restaurar sessão anterior do IndexedDB:', err);
     }
+    this.refreshRecents();
+  },
+
+  /**
+   * Abre um PDF guardado no aparelho
+   * @returns {Promise<boolean>} false se o arquivo não está mais guardado
+   */
+  async openCachedPdf(entry, welcome) {
+    const record = await getCachedPdfByKey(entry.key);
+    if (!record?.arrayBuffer) return false;
+    await this.loadPdfBuffer(record.arrayBuffer, record.fileName, record.fileSize, true, welcome);
+    return true;
+  },
+
+  /** Clique num recente: abre o PDF guardado ou pede o arquivo de novo */
+  async openRecent(entry) {
+    if (entry.key === appState.get('fileKey') && appState.get('pdfDoc')) {
+      DOM.documentsDialog?.close();
+      return;
+    }
+    if (!entry.isCached) {
+      this.expectedDocument = entry;
+      DOM.fileInput?.click();
+      return;
+    }
+    DOM.documentsDialog?.close();
+    if (!(await this.openCachedPdf(entry))) {
+      showToast('O PDF não está mais guardado neste aparelho. Escolha o arquivo de novo.', 'file-warning', 4500);
+      this.refreshRecents();
+    }
+  },
+
+  async removeRecent(entry) {
+    const list = DOM.documentsDialog?.open ? DOM.documentsList : DOM.emptyRecentsList;
+    const index = [...(list?.querySelectorAll('.recent-remove') || [])].indexOf(document.activeElement);
+    await RecentsService.remove(entry.key);
+    await this.refreshRecents();
+    // O botão usado some com o item: leva o foco ao vizinho ou ao botão de abrir arquivo
+    const buttons = list?.querySelectorAll('.recent-remove') || [];
+    const fallback = DOM.documentsDialog?.open ? DOM.btnDocumentsPick : DOM.btnEmptyOpen;
+    (buttons[Math.min(Math.max(index, 0), buttons.length - 1)] || fallback)?.focus();
+    showToast('Removido da lista. Grifos e anotações continuam guardados.', 'check-circle-2', 4000);
+  },
+
+  /** Redesenha a lista de recentes da tela inicial e a do diálogo */
+  async refreshRecents() {
+    const entries = await RecentsService.list();
+    const options = {
+      currentKey: appState.get('pdfDoc') ? appState.get('fileKey') : null,
+      onOpen: (entry) => this.openRecent(entry),
+      onRemove: (entry) => this.removeRecent(entry),
+    };
+    if (DOM.emptyRecents) DOM.emptyRecents.hidden = !entries.length;
+    DOM.emptyState?.classList.toggle('has-recents', entries.length > 0);
+    if (DOM.emptyRecentsList) renderRecents(DOM.emptyRecentsList, entries, options);
+    if (DOM.documentsList) renderRecents(DOM.documentsList, entries, options);
+    return entries;
+  },
+
+  /** Botão "Abrir PDF": com um documento aberto, oferece também os recentes */
+  async openDocumentsDialog() {
+    if (!appState.get('pdfDoc') || !DOM.documentsDialog) {
+      this.pickFile();
+      return;
+    }
+    await this.refreshRecents();
+    if (DOM.documentsDialog.open) return;
+    DOM.documentsDialog.showModal();
+    DOM.btnDocumentsPick?.focus();
+  },
+
+  pickFile() {
+    this.expectedDocument = null;
+    DOM.fileInput?.click();
   },
 
   /**
@@ -195,13 +285,20 @@ export const App = {
         // Permite reabrir o mesmo arquivo logo em seguida
         e.target.value = '';
       });
+      DOM.fileInput.addEventListener('cancel', () => (this.expectedDocument = null));
     }
 
     if (DOM.btnEmptyOpen) {
-      DOM.btnEmptyOpen.onclick = () => DOM.fileInput?.click();
+      DOM.btnEmptyOpen.onclick = () => this.pickFile();
     }
     if (DOM.btnOpenFile) {
-      DOM.btnOpenFile.onclick = () => DOM.fileInput?.click();
+      DOM.btnOpenFile.onclick = () => this.openDocumentsDialog();
+    }
+    if (DOM.btnDocumentsPick) {
+      DOM.btnDocumentsPick.onclick = () => this.pickFile();
+    }
+    if (DOM.btnCloseDocuments) {
+      DOM.btnCloseDocuments.onclick = () => DOM.documentsDialog?.close();
     }
     if (DOM.btnImportBackup) {
       DOM.btnImportBackup.onclick = () => DOM.importBackupInput?.click();
@@ -322,6 +419,7 @@ export const App = {
           const res = await BackupService.importBackup(e.target.files[0]);
           if (res.success) {
             showToast('Backup restaurado com sucesso!', 'check-circle-2');
+            this.refreshRecents();
             if (appState.get('pdfDoc')) {
               this.renderPages(appState.get('pageNum'));
             }
@@ -456,6 +554,8 @@ export const App = {
    * @param {File} file
    */
   async handleFile(file) {
+    const expected = this.expectedDocument;
+    this.expectedDocument = null;
     const isPdf = file && (file.type === 'application/pdf' || file.name.toLowerCase().endsWith('.pdf'));
     if (!isPdf) {
       return showToast('Por favor, selecione um arquivo PDF válido.', 'file-warning');
@@ -463,7 +563,16 @@ export const App = {
 
     try {
       const arrayBuffer = await file.arrayBuffer();
-      await this.loadPdfBuffer(arrayBuffer, file.name, file.size, false);
+      const fileName = await RecentsService.knownFileName(file.name, file.size, arrayBuffer);
+      DOM.documentsDialog?.close?.();
+      const opened = await this.loadPdfBuffer(arrayBuffer, fileName, file.size, false);
+      if (opened && expected && appState.get('fileKey') !== expected.key) {
+        showToast(
+          `Este arquivo é diferente de “${expected.title}” e abriu como outro documento. As anotações de “${expected.title}” continuam guardadas.`,
+          'file-warning',
+          8000,
+        );
+      }
     } catch (err) {
       console.error('Erro ao ler arquivo PDF:', err);
       showToast('Falha ao ler o arquivo do disco.', 'alert-circle');
@@ -476,30 +585,48 @@ export const App = {
    * @param {string} fileName
    * @param {number} fileSize
    * @param {boolean} isFromCache
+   * @param {string} [welcome] aviso mostrado quando o documento abre
+   * @returns {Promise<boolean>} se o documento foi aberto
    */
-  async loadPdfBuffer(arrayBuffer, fileName, fileSize, isFromCache = false) {
+  async loadPdfBuffer(
+    arrayBuffer,
+    fileName,
+    fileSize,
+    isFromCache = false,
+    welcome = 'Documento carregado e pronto para estudo!',
+  ) {
     const loadToken = ++this.loadToken;
+    let fileKey = null;
     if (DOM.loadingText) DOM.loadingText.textContent = `Abrindo "${fileName}"...`;
     if (DOM.loading) DOM.loading.style.display = 'flex';
 
     try {
       // Nada do documento aberto muda até o novo carregar: se o arquivo estiver corrompido, a
       // leitura segue como estava e as anotações continuam indo para o documento certo.
-      const fileKey = await Storage.resolveFileKey(fileName, fileSize, arrayBuffer);
+      fileKey = await Storage.resolveFileKey(fileName, fileSize, arrayBuffer);
       const pdfDoc = await PdfService.loadDocument(arrayBuffer);
       const outline = await PdfService.getOutline(pdfDoc);
       if (loadToken !== this.loadToken) {
         // Outro arquivo foi escolhido enquanto este abria
         pdfDoc.destroy?.();
-        return;
+        return false;
       }
 
-      // O PDF.js copia os bytes para o worker, então o mesmo buffer serve para o cache
+      // O PDF.js copia os bytes para o worker, então o mesmo buffer serve para guardar o arquivo
       if (!isFromCache) {
-        cachePdfDocument(fileKey, fileName, fileSize, arrayBuffer).catch((err) => {
-          console.warn('Falha ao salvar no cache IndexedDB:', err);
+        RecentsService.savePdf(fileKey, fileName, fileSize, arrayBuffer).then((saved) => {
+          if (saved) return;
+          showToast(
+            'Este PDF não pôde ser guardado neste aparelho, talvez por falta de espaço. A leitura segue normal, mas o arquivo será pedido de novo na próxima vez.',
+            'alert-circle',
+            7000,
+          );
         });
       }
+      RecentsService.touch({ key: fileKey, fileName, fileSize, totalPages: pdfDoc.numPages });
+      try {
+        sessionStorage.setItem(TAB_DOCUMENT_KEY, fileKey);
+      } catch (e) {}
 
       this.closeCurrentDocument();
       this.showReader(fileName);
@@ -535,14 +662,10 @@ export const App = {
       this.updateZoomUI();
       await this.renderPages(pageNum);
 
-      showToast(
-        isFromCache
-          ? 'Sessão anterior restaurada com sucesso!'
-          : 'Documento carregado e pronto para estudo!',
-        'check-circle-2'
-      );
+      showToast(welcome, 'check-circle-2');
+      return true;
     } catch (error) {
-      if (loadToken !== this.loadToken) return;
+      if (loadToken !== this.loadToken) return false;
       console.error('Erro ao carregar PDF:', error);
       const isPassword = error?.name === 'PasswordException';
       showToast(
@@ -552,6 +675,12 @@ export const App = {
         'alert-circle',
         4500,
       );
+      // A versão 2.0 guardava o arquivo antes de saber se ele abria
+      if (isFromCache && (isPassword || error?.name === 'InvalidPDFException')) {
+        await RecentsService.remove(fileKey);
+        this.refreshRecents();
+      }
+      return false;
     } finally {
       if (loadToken === this.loadToken && DOM.loading) DOM.loading.style.display = 'none';
     }

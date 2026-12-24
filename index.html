@@ -28,7 +28,7 @@
     <!-- MENU SUPERIOR (TOP BAR) -->
     <header class="controls" id="top-menu">
       <div class="controls-group">
-        <button type="button" id="btn-open-file" class="file-upload-label" title="Abrir arquivo PDF">
+        <button type="button" id="btn-open-file" class="file-upload-label" title="Abrir PDF ou documento recente">
           <i data-lucide="folder-open" style="width: 16px; height: 16px"></i>
           <span class="btn-text">Abrir PDF</span>
         </button>
@@ -386,6 +386,11 @@
       </button>
       <span class="empty-drop-hint">ou arraste um PDF para qualquer lugar da janela</span>
 
+      <section id="empty-recents" class="empty-recents" aria-labelledby="empty-recents-title" hidden>
+        <h3 id="empty-recents-title">Continuar lendo</h3>
+        <ul id="empty-recents-list" class="recents-list"></ul>
+      </section>
+
       <ul class="empty-features" aria-label="Recursos">
         <li><i data-lucide="highlighter"></i><span>Grifos coloridos por categoria</span></li>
         <li><i data-lucide="notebook-pen"></i><span>Síntese por página e fichamento</span></li>
@@ -519,6 +524,25 @@
             </button>
           </div>
         </div>
+      </div>
+    </dialog>
+
+    <!-- DIÁLOGO ABRIR DOCUMENTO (ARQUIVO OU RECENTES) -->
+    <dialog id="documents-dialog" class="documents-dialog" closedby="any" aria-labelledby="documents-title">
+      <div class="modal-dialog-content">
+        <div class="modal-header">
+          <h3 id="documents-title">Abrir documento</h3>
+          <button type="button" id="btn-close-documents" class="btn-ghost btn-icon modal-close" title="Fechar (Esc)" aria-label="Fechar">
+            <i data-lucide="x" style="width: 18px; height: 18px"></i>
+          </button>
+        </div>
+        <button type="button" id="btn-documents-pick" class="btn-primary">
+          <i data-lucide="folder-open" style="width: 16px; height: 16px"></i>
+          <span>Escolher arquivo PDF</span>
+        </button>
+        <h4 id="documents-recents-title">Recentes</h4>
+        <ul id="documents-list" class="recents-list" aria-labelledby="documents-recents-title"></ul>
+        <p class="documents-hint">Os PDFs ficam guardados neste aparelho. Remover da lista não apaga grifos nem anotações.</p>
       </div>
     </dialog>
 
