@@ -83,7 +83,7 @@ export const App = {
     this.setupResizeHandling();
     this.setupContinuousPageTracking();
 
-    console.log('DiveReader Pro 2.0 inicializado com sucesso.');
+    console.log('DiveReader Pro 3.0 inicializado com sucesso.');
 
     UpdateService.init({
       onUpdateReady: (apply) => this.showUpdateNotice(apply),
