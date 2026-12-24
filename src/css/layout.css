@@ -682,6 +682,15 @@ body.focus-mode .tts-player {
   display: none;
 }
 
+.storage-notice {
+  border-bottom: 2px solid var(--danger);
+}
+
+.update-notice span {
+  max-width: 78ch;
+  line-height: 1.45;
+}
+
 /* O Pomodoro flutua no canto de cima: desce para não cobrir os botões dos avisos */
 #pomodoro-container {
   margin-top: var(--notices-height, 0px);

@@ -86,7 +86,7 @@ export const BackupService = {
   /** Alguma anotação foi mudada depois da última importação? Desfazer também a apagaria. */
   hasEditsSinceImport() {
     return [...(this.lastImport?.applied || [])].some(
-      ([key, value]) => /_(highlights_v2|notes_v2|dados)$/.test(key) && localStorage.getItem(key) !== value,
+      ([key, value]) => /_(highlights_v2|notes_v2|dados)$/.test(key) && Storage.read(key) !== value,
     );
   },
 
@@ -99,7 +99,7 @@ export const BackupService = {
     const { applied, previous } = this.lastImport;
     // Página, zoom e recentes mudam com a leitura: o que mudou desde então fica como está
     const writes = [...previous].filter(
-      ([key]) => /_(highlights_v2|notes_v2|excluidos|dados)$/.test(key) || localStorage.getItem(key) === applied.get(key),
+      ([key]) => /_(highlights_v2|notes_v2|excluidos|dados)$/.test(key) || Storage.read(key) === applied.get(key),
     );
     try {
       Storage.applyWrites(new Map(writes));

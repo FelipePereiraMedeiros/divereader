@@ -13,7 +13,50 @@ const GLOBAL_KEYS = [`${STORAGE_PREFIX}theme`, RECENTS_KEY, `${STORAGE_PREFIX}tt
 /** O que pode ser guardado para cada documento: chave do documento + um destes finais */
 const DOC_KEY = /^(dr2_[\s\S]+)_(highlights_v2|notes_v2|highlights|anotacoes|page|prefs|excluidos|dados)$/;
 
+/**
+ * Gravações de estudo que o navegador recusou (armazenamento cheio ou bloqueado). Enquanto a
+ * página estiver aberta elas valem como guardadas: trocar de livro e exportar backup as incluem.
+ */
+const unsaved = new Map();
+
 export const Storage = {
+  /** Avisado a cada recusa e quando tudo volta a caber: (pending, error) => void */
+  onUnsavedChange: null,
+
+  /** @param {string} key */
+  read(key) {
+    return unsaved.has(key) ? unsaved.get(key) : localStorage.getItem(key);
+  },
+
+  /** Grava grifos, sínteses e o que mais a pessoa escreveu; se não der, guarda na memória */
+  writeStudyData(key, value) {
+    unsaved.set(key, value);
+    this.retryUnsaved();
+  },
+
+  hasUnsaved() {
+    return unsaved.size > 0;
+  },
+
+  /**
+   * Tenta gravar tudo o que está pendente
+   * @returns {boolean} se não sobrou nada
+   */
+  retryUnsaved() {
+    let error = null;
+    for (const [key, value] of unsaved) {
+      try {
+        localStorage.setItem(key, value);
+        unsaved.delete(key);
+      } catch (e) {
+        error = e;
+        console.error('Erro ao gravar no localStorage:', key, e);
+      }
+    }
+    this.onUnsavedChange?.(unsaved.size > 0, error);
+    return unsaved.size === 0;
+  },
+
   /**
    * Documentos recentes, do último aberto para o mais antigo. A lista também vem de backups, então
    * entradas malformadas são descartadas.
@@ -58,7 +101,7 @@ export const Storage = {
    */
   hasStudyData(fileKey) {
     return ['_highlights_v2', '_notes_v2'].some((suffix) => {
-      const raw = localStorage.getItem(`${fileKey}${suffix}`);
+      const raw = this.read(`${fileKey}${suffix}`);
       return Boolean(raw) && raw !== '{}';
     });
   },
@@ -209,7 +252,7 @@ export const Storage = {
           serialized[pageNum] = list.map((h) => (h instanceof Highlight ? h.toJSON() : h));
         }
       }
-      localStorage.setItem(`${fileKey}_highlights_v2`, JSON.stringify(serialized));
+      this.writeStudyData(`${fileKey}_highlights_v2`, JSON.stringify(serialized));
     } catch (e) {
       console.error('Erro ao salvar grifos no localStorage:', e);
     }
@@ -224,7 +267,7 @@ export const Storage = {
     if (!fileKey) return {};
     try {
       // 1. Tenta carregar v2 estruturado
-      const v2Data = localStorage.getItem(`${fileKey}_highlights_v2`);
+      const v2Data = this.read(`${fileKey}_highlights_v2`);
       if (v2Data) {
         const parsed = JSON.parse(v2Data);
         const result = {};
@@ -250,7 +293,7 @@ export const Storage = {
   saveManualNotes(fileKey, notesMap) {
     if (!fileKey) return;
     try {
-      localStorage.setItem(`${fileKey}_notes_v2`, JSON.stringify(notesMap));
+      this.writeStudyData(`${fileKey}_notes_v2`, JSON.stringify(notesMap));
     } catch (e) {
       console.error('Erro ao salvar anotações manuais:', e);
     }
@@ -265,7 +308,7 @@ export const Storage = {
     if (!fileKey) return {};
     try {
       // 1. Tenta carregar v2
-      const v2Data = localStorage.getItem(`${fileKey}_notes_v2`);
+      const v2Data = this.read(`${fileKey}_notes_v2`);
       if (v2Data) {
         return JSON.parse(v2Data);
       }
@@ -287,7 +330,7 @@ export const Storage = {
    * @returns {{ highlights: Object, notes: Object }}
    */
   migrateLegacyData(fileKey, backupRead = null) {
-    const read = backupRead || ((key) => localStorage.getItem(key));
+    const read = backupRead || ((key) => this.read(key));
     const migratedHighlights = {};
     const migratedNotes = {};
 
@@ -515,10 +558,10 @@ export const Storage = {
     const discoveredFileKeys = new Set();
 
     // 1. Coleta todas as chaves do DiveReader
-    for (let i = 0; i < localStorage.length; i++) {
-      const key = localStorage.key(i);
+    const stored = Array.from({ length: localStorage.length }, (_, i) => localStorage.key(i));
+    for (const key of new Set([...stored, ...unsaved.keys()])) {
       if (!key?.startsWith(STORAGE_PREFIX)) continue;
-      dataMap[key] = localStorage.getItem(key);
+      dataMap[key] = this.read(key);
       const fileKey = key.match(DOC_KEY)?.[1];
       if (fileKey) discoveredFileKeys.add(fileKey);
     }
@@ -526,8 +569,8 @@ export const Storage = {
     // 2. Garante que todos os documentos encontrados estejam sincronizados no padrão v2
     discoveredFileKeys.forEach((fileKey) => {
       this.migrateLegacyData(fileKey);
-      const v2Hl = localStorage.getItem(`${fileKey}_highlights_v2`);
-      const v2Notes = localStorage.getItem(`${fileKey}_notes_v2`);
+      const v2Hl = this.read(`${fileKey}_highlights_v2`);
+      const v2Notes = this.read(`${fileKey}_notes_v2`);
       if (v2Hl) dataMap[`${fileKey}_highlights_v2`] = v2Hl;
       if (v2Notes) dataMap[`${fileKey}_notes_v2`] = v2Notes;
     });
@@ -549,7 +592,7 @@ export const Storage = {
    */
   planBackup(backupPayload) {
     return planMerge(backupPayload, {
-      read: (key) => localStorage.getItem(key),
+      read: (key) => this.read(key),
       docKey: DOC_KEY,
       recentsKey: RECENTS_KEY,
       cleanRecents: this.cleanRecents,
@@ -575,6 +618,7 @@ export const Storage = {
    */
   applyWrites(writes) {
     const previous = new Map([...writes.keys()].map((key) => [key, localStorage.getItem(key)]));
+    const onScreen = new Map([...writes.keys()].map((key) => [key, this.read(key)]));
     const put = (entries) =>
       entries.forEach((value, key) => (value === null ? localStorage.removeItem(key) : localStorage.setItem(key, value)));
     try {
@@ -585,7 +629,9 @@ export const Storage = {
       put(previous);
       throw e;
     }
-    return previous;
+    writes.forEach((value, key) => unsaved.delete(key));
+    this.retryUnsaved();
+    return onScreen;
   },
 
   /**
@@ -598,8 +644,8 @@ export const Storage = {
     if (!fileKey) return;
     try {
       const key = `${fileKey}_excluidos`;
-      const deleted = JSON.parse(localStorage.getItem(key) || '{}');
-      localStorage.setItem(key, JSON.stringify({ ...deleted, [highlightId]: { v } }));
+      const deleted = JSON.parse(this.read(key) || '{}');
+      this.writeStudyData(key, JSON.stringify({ ...deleted, [highlightId]: { v } }));
     } catch (e) {
       console.error('Erro ao registrar exclusão de grifo:', e);
     }

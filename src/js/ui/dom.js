@@ -151,8 +151,14 @@ const SELECTOR_MAP = {
   btnUpdateApply: 'btn-update-apply',
   btnUpdateLater: 'btn-update-later',
 
-  // Juntar backup
+  // Aviso de anotações que o navegador não guardou
   notices: 'notices',
+  storageNotice: 'storage-notice',
+  storageNoticeText: 'storage-notice-text',
+  btnStorageExport: 'btn-storage-export',
+  btnStorageRetry: 'btn-storage-retry',
+
+  // Juntar backup
   backupNotice: 'backup-notice',
   backupNoticeText: 'backup-notice-text',
   btnBackupUndo: 'btn-backup-undo',

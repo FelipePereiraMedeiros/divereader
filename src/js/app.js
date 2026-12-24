@@ -85,6 +85,7 @@ export const App = {
     this.setupResizeHandling();
     this.setupContinuousPageTracking();
     this.setupNoticesSpace();
+    this.setupStorageNotice();
 
     console.log('DiveReader Pro 3.0 inicializado com sucesso.');
 
@@ -114,6 +115,43 @@ export const App = {
       NotebookView.flushPendingSynthesis();
       apply();
     };
+  },
+
+  exportBackup() {
+    NotebookView.flushPendingSynthesis();
+    const res = BackupService.exportBackup();
+    if (res.success) {
+      showToast('Backup exportado com sucesso!', 'save');
+    } else {
+      showToast(res.message || 'Erro ao exportar backup.', 'alert-circle');
+    }
+  },
+
+  /**
+   * Avisa quando o navegador não guarda o que a pessoa escreveu. O aviso fica até tudo ser salvo:
+   * o texto continua na tela e no backup exportado, mas se perde se a página fechar.
+   */
+  setupStorageNotice() {
+    if (!DOM.storageNotice) return;
+    Storage.onUnsavedChange = (pending, error) => {
+      if (pending) {
+        const isFull = error?.name === 'QuotaExceededError' || error?.name === 'NS_ERROR_DOM_QUOTA_REACHED';
+        DOM.storageNoticeText.textContent = `Suas últimas anotações não foram salvas: ${
+          isFull ? 'o espaço deste navegador para elas acabou' : 'o navegador recusou a gravação'
+        }. Elas continuam na tela, mas se perdem se você fechar o app. Exporte um backup agora.`;
+      } else if (!DOM.storageNotice.hidden) {
+        showToast('Tudo salvo neste aparelho.', 'check-circle-2');
+      }
+      DOM.storageNotice.hidden = !pending;
+    };
+    DOM.btnStorageExport.onclick = () => this.exportBackup();
+    DOM.btnStorageRetry.onclick = () => {
+      if (!Storage.retryUnsaved()) showToast('Ainda não coube. Exporte um backup para não perder nada.', 'alert-triangle', 5000);
+    };
+    window.addEventListener('beforeunload', (e) => {
+      NotebookView.flushPendingSynthesis();
+      if (Storage.hasUnsaved()) e.preventDefault();
+    });
   },
 
   /** Junta um backup aos dados deste aparelho, com resumo antes e "Desfazer" depois */
@@ -480,14 +518,7 @@ export const App = {
 
     // 6. Backup (Exportar / Importar)
     if (DOM.btnExportBackup) {
-      DOM.btnExportBackup.onclick = () => {
-        const res = BackupService.exportBackup();
-        if (res.success) {
-          showToast('Backup exportado com sucesso!', 'save');
-        } else {
-          showToast(res.message || 'Erro ao exportar backup.', 'alert-circle');
-        }
-      };
+      DOM.btnExportBackup.onclick = () => this.exportBackup();
     }
 
     if (DOM.importBackupInput) {

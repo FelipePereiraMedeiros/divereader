@@ -127,17 +127,26 @@
       </div>
     </header>
 
-    <!-- AVISOS: VERSÃO NOVA E BACKUP JUNTADO -->
-    <div id="notices" role="status">
-      <div id="update-notice" class="update-notice" hidden>
-        <span>Versão nova disponível</span>
-        <button type="button" id="btn-update-apply" class="btn-primary">Atualizar</button>
-        <button type="button" id="btn-update-later" class="btn-ghost">Depois</button>
+    <!-- AVISOS: ANOTAÇÕES NÃO SALVAS, VERSÃO NOVA E BACKUP JUNTADO -->
+    <div id="notices">
+      <div role="alert">
+        <div id="storage-notice" class="update-notice storage-notice" hidden>
+          <span id="storage-notice-text"></span>
+          <button type="button" id="btn-storage-export" class="btn-primary">Exportar backup</button>
+          <button type="button" id="btn-storage-retry">Tentar salvar de novo</button>
+        </div>
       </div>
-      <div id="backup-notice" class="update-notice" hidden>
-        <span id="backup-notice-text"></span>
-        <button type="button" id="btn-backup-undo">Desfazer</button>
-        <button type="button" id="btn-backup-notice-close" class="btn-ghost">Fechar</button>
+      <div role="status">
+        <div id="update-notice" class="update-notice" hidden>
+          <span>Versão nova disponível</span>
+          <button type="button" id="btn-update-apply" class="btn-primary">Atualizar</button>
+          <button type="button" id="btn-update-later" class="btn-ghost">Depois</button>
+        </div>
+        <div id="backup-notice" class="update-notice" hidden>
+          <span id="backup-notice-text"></span>
+          <button type="button" id="btn-backup-undo">Desfazer</button>
+          <button type="button" id="btn-backup-notice-close" class="btn-ghost">Fechar</button>
+        </div>
       </div>
     </div>
 
