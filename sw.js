@@ -11,14 +11,14 @@
  */
 
 // <gerado> por `npm run sw`; não edite à mão
-const VERSION = 'fpZwuEVZ2kk0';
+const VERSION = '3LHp1n1L4NZf';
 const FILES = {
   'icons/apple-touch-icon.png': 'sha256-M+tdfus7xm2Sy6Q80PwlwRyREg9XYjIBR7i8ESa8f9o=',
   'icons/icon-192.png': 'sha256-z1L09RHw/8Qnxp4bHP7SFduEPC3SXzrDQ+5nInYTnkE=',
   'icons/icon-512.png': 'sha256-2XQ81VE+3rQ+6oHnLJmQOXRYaekeoUZHE5ax675ZyaA=',
   'icons/icon-maskable-512.png': 'sha256-YyZ3zptgsLb6s90S4nQD1fp7S4X0KT43xstqOf2Qysc=',
   'icons/icon.svg': 'sha256-zvK1l3CH5X5IZlqKO4opul2r3vF7mkkUspG6Dy0tR/A=',
-  'index.html': 'sha256-aBZN5gDB8mia5AX0EtJbtjfEmRjS8OIFjWSFgKsEHGY=',
+  'index.html': 'sha256-a4gQJnLVjI8OGlsyzO7Kh1rn4aMNmPRyaBbgm027+u0=',
   'manifest.webmanifest': 'sha256-5sJb/L66RU82QxmebrcoPMQ2C/XdtabYrDTrqAaHxO0=',
   'src/css/base.css': 'sha256-g93MtdmJWfr5N1ZJf/YA0oDr1HufIdKBfqwwMU6rmiM=',
   'src/css/dialogs.css': 'sha256-kbAAfeZVNYJPLE+L+7o993nn+0vcgqf1TtOeujL0u6A=',
@@ -31,7 +31,7 @@ const FILES = {
   'src/css/search.css': 'sha256-S18CkiWJrDGZpJIDaquiYwacOfOZVXaxoekA7F1iQgI=',
   'src/css/sidebar.css': 'sha256-xgWfi8WFOhx2ztGynYE4P2h5npwoR3tMYAUdnNF05lQ=',
   'src/css/tokens.css': 'sha256-XD7vVWFTFI52AF9NOO+qm/tgKAEX2t19FJcZ4/Ev3KU=',
-  'src/js/app.js': 'sha256-piK2wyaEJVmB912/qNK5sNFedg3Qo2MUBiaf58KCVMs=',
+  'src/js/app.js': 'sha256-TozG6o9s09jQg2DWN3sC1gdDWb4ubgXCzvwewm9CDZw=',
   'src/js/constants.js': 'sha256-JxT/0Ti8eUKpGOKKMWqjuvLdMLyXsegDeMIueZ0JKO0=',
   'src/js/events/keyboard.js': 'sha256-D/vucZqCU/bUB18evkJb3IDBDwtIQC3jyRUbpaWDTjQ=',
   'src/js/events/mouse.js': 'sha256-ssgE6Hh62Hw8qGQ4ZcJ1PkT0hzc03z18G/Cvmt0EzYE=',
@@ -52,7 +52,7 @@ const FILES = {
   'src/js/services/ttsService.js': 'sha256-qUA9DxjXDKVeSfzVym7+zqhP1EgQQhN12iB7ry92sAI=',
   'src/js/services/updateService.js': 'sha256-Vq4kS2DkjVgXz85HVfIh0B1QDzmCmLbJVWExYAcK+Uo=',
   'src/js/state.js': 'sha256-HWV4t84Y9BY71FO2OMnYdJE2QjJDFiqBuKfne64Vv2A=',
-  'src/js/storage.js': 'sha256-FFz9Lz6cmPNjy2D0oUidZGml2jHNuRJtMd4Lc8ZcVi8=',
+  'src/js/storage.js': 'sha256-Ejky26VzJcjHCDyD2fwDYlTXWdbzUV9VWgR3epMjd2g=',
   'src/js/storage/indexedDB.js': 'sha256-FT5+RALP5EuYy8zziQwlC41P4FaEInYbi2Eaha0YGeU=',
   'src/js/ui/backupDialog.js': 'sha256-dFgPytQhZY88iKRuLEuIkuYaYZftA6HeAb4hYPfuM9g=',
   'src/js/ui/bookDataDialog.js': 'sha256-v7S0htu09esdB4IQHuroTEo6RGvVcVBMweKcWyQWTWI=',

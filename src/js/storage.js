@@ -8,8 +8,6 @@ import { hashText } from './models/version.js';
 import { planMerge } from './services/mergeService.js';
 
 const RECENTS_KEY = `${STORAGE_PREFIX}recentes`;
-/** Chaves com o prefixo do app que não pertencem a um documento */
-const GLOBAL_KEYS = [`${STORAGE_PREFIX}theme`, RECENTS_KEY, `${STORAGE_PREFIX}tts_voice`, `${STORAGE_PREFIX}tts_rate`];
 /** O que pode ser guardado para cada documento: chave do documento + um destes finais */
 const DOC_KEY = /^(dr2_[\s\S]+)_(highlights_v2|notes_v2|highlights|anotacoes|page|prefs|excluidos|dados)$/;
 

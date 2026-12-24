@@ -1,8 +1,9 @@
 # DiveReader
 
 Leitor de PDF para estudo que roda no navegador, no computador e no celular. Tem grifos por cor
-com nota, síntese por página, caderno, fichamento em Markdown, busca no documento, documentos
-recentes, sumário, leitura em voz alta, Pomodoro e três temas. Depois da primeira visita funciona
+com nota, síntese por página, caderno, citação e referência na ABNT, fichamento em Markdown, busca no
+documento e nas anotações de todos os livros, documentos recentes, sumário, leitura em voz alta,
+Pomodoro e três temas. Depois da primeira visita funciona
 sem internet e pode ser instalado como aplicativo pelo menu do navegador.
 
 ## Rodar
@@ -36,9 +37,36 @@ Tudo fica no navegador de cada aparelho; nada é enviado para servidor.
 
 | O quê | Onde |
 | --- | --- |
-| Grifos, notas, sínteses, página em que parou, lista de recentes, tema | `localStorage`, chaves `dr2_…` |
+| Grifos, notas, sínteses, dados do livro, página em que parou, lista de recentes, tema | `localStorage`, chaves `dr2_…` |
 | Arquivos PDF dos últimos documentos (até 10 ou 500 MB) | IndexedDB, banco `divereader_db` |
 | Arquivos do próprio app, para abrir sem internet | Cache Storage, `divereader-…` |
 
 O backup em JSON leva a primeira linha da tabela, sem os PDFs. Limpar os dados do site no navegador
-apaga tudo: exporte um backup antes.
+apaga tudo: exporte um backup antes. Se o navegador não conseguir guardar uma anotação, uma faixa
+avisa e fica na tela até ela ser salva.
+
+## Passar de um aparelho para o outro
+
+Exporte o backup num aparelho e importe no outro; depois, o contrário. Importar **junta**, não
+substitui, e mostra um resumo antes. Regras, por grifo e por síntese de página:
+
+- o que só existe num lado permanece;
+- se um lado já continha a edição do outro, fica a mais recente, sem depender do relógio;
+- se os dois mudaram desde a última troca, os dois textos ficam no mesmo campo, separados por "Outra
+  versão". Vale o mesmo para dados de antes da 3.1, que não dizem qual é o mais recente, a não ser
+  que um texto seja a continuação do outro;
+- grifo apagado sai do outro aparelho, a não ser que lá ele tenha sido editado sem saber da
+  exclusão. Exclusões feitas antes da 3.1 não têm registro: o grifo volta se estiver no backup;
+- importar o mesmo arquivo outra vez não muda nada, e "Desfazer" vale até a página ser recarregada.
+
+Backups da 1.x, 2.0 e 3.0 entram pelas mesmas regras, e um backup da 3.1 abre na 3.0. O mesmo PDF com
+nomes diferentes nos dois aparelhos conta como dois livros. Os detalhes estão em
+`src/js/models/version.js` e `src/js/services/mergeService.js`.
+
+## Citação
+
+"Dados do livro", no Caderno, guarda autores, título, edição, local, editora, ano e a relação entre a
+folha do PDF e a página impressa. "Copiar ABNT" e o fichamento seguem a NBR 10520:2023; a referência,
+a NBR 6023:2018. As fontes consultadas estão no começo de `src/js/services/citationService.js`. A
+referência é a do livro impresso: para livro obtido na internet, acrescente à mão o endereço e a data
+de acesso.

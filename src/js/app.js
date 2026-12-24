@@ -93,7 +93,7 @@ export const App = {
     this.setupNoticesSpace();
     this.setupStorageNotice();
 
-    console.log('DiveReader Pro 3.0 inicializado com sucesso.');
+    console.log('DiveReader Pro 3.1 inicializado com sucesso.');
 
     UpdateService.init({
       onUpdateReady: (apply) => this.showUpdateNotice(apply),
