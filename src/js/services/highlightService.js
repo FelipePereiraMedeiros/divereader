@@ -125,7 +125,7 @@ export const HighlightService = {
       text: textExtracted,
       rects: normalizedRects,
       color,
-      v: nextVersion(),
+      v: nextVersion({ [`n:${highlightId}`]: 1 }),
     });
 
     const updatedHighlights = {

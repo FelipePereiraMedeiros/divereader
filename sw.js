@@ -11,7 +11,7 @@
  */
 
 // <gerado> por `npm run sw`; não edite à mão
-const VERSION = 'QAgjSQlSdJg7';
+const VERSION = 'fpZwuEVZ2kk0';
 const FILES = {
   'icons/apple-touch-icon.png': 'sha256-M+tdfus7xm2Sy6Q80PwlwRyREg9XYjIBR7i8ESa8f9o=',
   'icons/icon-192.png': 'sha256-z1L09RHw/8Qnxp4bHP7SFduEPC3SXzrDQ+5nInYTnkE=',
@@ -38,10 +38,10 @@ const FILES = {
   'src/js/events/touch.js': 'sha256-BWuEHOFuE1TA//VGDGDjPoJRzDkgan5OL0tVKG6t8nw=',
   'src/js/models/Highlight.js': 'sha256-wrYL4IPxLuUoKUuRxWeIGr12osjiAucym0DGwrYNFGU=',
   'src/js/models/Note.js': 'sha256-jYxPOP/4OXI+fE6Csj5Q9YQs558FbwJn28pjiHgnTeg=',
-  'src/js/models/version.js': 'sha256-0tlNa9PaNV8M+CrtOwXqr7f1fYbfkfM3FgF35opPjSI=',
+  'src/js/models/version.js': 'sha256-fDeNs9sgKQ33OsZIDu9UpB6zd048NIKpm8v6RHPvedA=',
   'src/js/services/backupService.js': 'sha256-TFgnZlVl0XgbJdvccnDbgAZMDdU5SxhQ0nSXYykCIuA=',
   'src/js/services/citationService.js': 'sha256-jClsjLovwDUluOxYOHDu+P2LhkHj6iMzu2fs95gNWgc=',
-  'src/js/services/highlightService.js': 'sha256-TI/yxfYpPox8TnOXoiRSDAR55GG4uiATUD42dOcFX/o=',
+  'src/js/services/highlightService.js': 'sha256-+Y2EiGMqGRixl2VQhbOMClB6T9I0P3VpM/YrmHg62G0=',
   'src/js/services/librarySearchService.js': 'sha256-swPNGOL+K98tvWnsnVAG7RddvETnIiRb7gnCOm7EFqo=',
   'src/js/services/mergeService.js': 'sha256-et7zEQxwUQjHlNK5NJe1DQhgo1Dus6UOR7eHqZdEQMU=',
   'src/js/services/noteService.js': 'sha256-7lVNDK8V+carcb1ejxDEOwl0LlzfvQWnCppzshCmGkM=',

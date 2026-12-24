@@ -8,6 +8,9 @@
  * Dados gravados antes da 3.1 não têm essa contagem. A versão deles é uma etiqueta do conteúdo,
  * que continua no registro quando ele é editado: assim um backup antigo é reconhecido como a
  * versão de onde a edição partiu.
+ *
+ * Um grifo novo leva também uma marca com o próprio id (n:…). Sem ela, dois grifos do mesmo trecho,
+ * um de cada aparelho, teriam contagens parecidas e um passaria por versão antiga do outro.
  */
 
 /** Sem o prefixo do app para não ir em backup nenhum: dois aparelhos não podem ter o mesmo */

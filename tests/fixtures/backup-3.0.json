@@ -1,0 +1,13 @@
+{
+  "version": "2.0",
+  "format": "divereader_backup",
+  "exportedAt": "2026-12-24T22:03:35.998Z",
+  "totalDocuments": 1,
+  "data": {
+    "dr2_sha_1beeb89a9149a9e0_page": "3",
+    "dr2_sha_1beeb89a9149a9e0_notes_v2": "{\"1\":{\"pageNum\":1,\"content\":\"síntese da v3\",\"updatedAt\":\"2026-12-24T22:03:35.016Z\"}}",
+    "dr2_recentes": "[{\"key\":\"dr2_sha_1beeb89a9149a9e0\",\"fileName\":\"romanos.pdf\",\"fileSize\":36188,\"totalPages\":40,\"openedAt\":1798149813761}]",
+    "dr2_sha_1beeb89a9149a9e0_highlights_v2": "{\"1\":[{\"id\":\"hl_1798149814156_g7ol\",\"pageNum\":1,\"text\":\"1.3 sobre a qual se sustém a religião, e a santificação\",\"rects\":[{\"x\":0.10723684210526316,\"y\":0.14933580618986902,\"width\":0.6037239476254112,\"height\":0.02403616552683435}],\"color\":\"green\",\"note\":\"nota da v3\",\"tags\":[],\"createdAt\":\"2026-12-24T22:03:34.156Z\",\"updatedAt\":\"2026-12-24T22:03:35.998Z\"}],\"3\":[{\"id\":\"hl_1798149815842_axtz\",\"pageNum\":3,\"text\":\"3.5 Gálatas. Calvino a chamou de principal dobradiça\",\"rects\":[{\"x\":0.10723684210526316,\"y\":0.21653761446621073,\"width\":0.6141005666632401,\"height\":0.02403616552683435}],\"color\":\"pink\",\"note\":\"\",\"tags\":[],\"createdAt\":\"2026-12-24T22:03:35.842Z\",\"updatedAt\":\"2026-12-24T22:03:35.998Z\"}]}",
+    "dr2_sha_1beeb89a9149a9e0_prefs": "{\"zoomLevel\":1,\"zoomMode\":\"fit-width\",\"readingMode\":\"paged\"}"
+  }
+}
