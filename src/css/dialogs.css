@@ -345,3 +345,56 @@ dialog.shortcuts-dialog {
   font-size: 13px;
   color: var(--text-color);
 }
+
+/* ========================================================= */
+/* RESUMO DO BACKUP                                          */
+/* ========================================================= */
+
+.backup-dialog .modal-dialog-content {
+  gap: 12px;
+  max-height: min(84dvh, 640px);
+}
+
+.backup-intro {
+  margin: 0;
+  font-size: 13.5px;
+  line-height: 1.5;
+  color: var(--text-muted);
+}
+
+/* Muitos livros: só o miolo rola, e os botões ficam sempre à vista */
+.backup-body {
+  min-height: 0;
+  overflow-y: auto;
+}
+
+.backup-body ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.backup-totals li {
+  padding: 6px 0;
+  font-size: 14px;
+  line-height: 1.45;
+  color: var(--text-color);
+}
+
+.backup-totals li + li {
+  border-top: 1px solid var(--border-color);
+}
+
+.backup-body h4 {
+  margin: 12px 0 4px;
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.backup-books li {
+  padding: 3px 0;
+  font-size: 13px;
+  line-height: 1.45;
+  color: var(--text-muted);
+  overflow-wrap: anywhere;
+}

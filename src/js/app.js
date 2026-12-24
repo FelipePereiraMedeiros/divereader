@@ -16,7 +16,9 @@ import { NotebookView } from './ui/notebookView.js';
 import { SearchPanel } from './ui/searchPanel.js';
 import { QuickHighlightTooltip } from './ui/quickHighlight.js';
 import { renderRecents } from './ui/recentsView.js';
+import { confirmBackup, describeImport } from './ui/backupDialog.js';
 import { showToast } from './ui/toast.js';
+import { DialogService } from './ui/dialogs.js';
 import { DOM, refreshIcons } from './ui/dom.js';
 import { setupKeyboardShortcuts } from './events/keyboard.js';
 import { setupMouseEvents, applyFocalZoom } from './events/mouse.js';
@@ -82,6 +84,7 @@ export const App = {
 
     this.setupResizeHandling();
     this.setupContinuousPageTracking();
+    this.setupNoticesSpace();
 
     console.log('DiveReader Pro 3.0 inicializado com sucesso.');
 
@@ -93,6 +96,14 @@ export const App = {
     await this.restoreSession();
   },
 
+  /** O Pomodoro flutua no canto de cima: desce para não cobrir os botões dos avisos */
+  setupNoticesSpace() {
+    if (typeof ResizeObserver === 'undefined' || !DOM.notices) return;
+    new ResizeObserver(() => {
+      document.body.style.setProperty('--notices-height', `${DOM.notices.offsetHeight}px`);
+    }).observe(DOM.notices);
+  },
+
   /** A troca de versão recarrega a página, então acontece só quando a pessoa pede */
   showUpdateNotice(apply) {
     if (!DOM.updateNotice) return;
@@ -102,6 +113,54 @@ export const App = {
       DOM.btnUpdateApply.disabled = true;
       NotebookView.flushPendingSynthesis();
       apply();
+    };
+  },
+
+  /** Junta um backup aos dados deste aparelho, com resumo antes e "Desfazer" depois */
+  async importBackup(file) {
+    NotebookView.flushPendingSynthesis();
+    const res = await BackupService.importBackup(file, confirmBackup);
+    if (res.cancelled) {
+      showToast('Nada foi alterado.', 'info');
+    } else if (!res.success) {
+      showToast(res.message || 'Falha ao juntar backup.', 'alert-triangle', 6000);
+    } else {
+      this.refreshAfterBackup();
+      if (res.summary.hasChanges) this.showImportNotice(res.summary);
+      else showToast('Tudo o que está neste backup já estava neste aparelho.', 'check-circle-2', 4500);
+    }
+  },
+
+  refreshAfterBackup() {
+    this.applyTheme(Storage.loadTheme(), false);
+    this.refreshRecents();
+    DOM.pdfViewer?.querySelectorAll('.page-wrapper').forEach((wrapper) => {
+      HighlightService.drawPageHighlights(Number(wrapper.dataset.page), wrapper.querySelector('.highlight-layer'));
+    });
+  },
+
+  showImportNotice(summary) {
+    DOM.backupNoticeText.textContent = describeImport(summary);
+    DOM.backupNotice.hidden = false;
+    DOM.btnBackupNoticeClose.onclick = () => (DOM.backupNotice.hidden = true);
+    DOM.btnBackupUndo.onclick = async () => {
+      NotebookView.flushPendingSynthesis();
+      if (BackupService.hasEditsSinceImport()) {
+        const choice = await DialogService.confirmHighlightDeletion({
+          title: 'Desfazer a junção',
+          message: 'Você mudou anotações depois de juntar o backup. Desfazer também apaga essas mudanças.',
+          primaryActionText: 'Desfazer assim mesmo',
+          secondaryActionText: null,
+        });
+        if (choice !== 'delete-all') return;
+      }
+      if (!BackupService.undoImport()) {
+        showToast('Não foi possível desfazer. Seus dados continuam como estavam.', 'alert-circle', 5000);
+        return;
+      }
+      DOM.backupNotice.hidden = true;
+      this.refreshAfterBackup();
+      showToast('Desfeito: suas anotações voltaram ao que eram antes do backup.', 'undo-2', 4500);
     };
   },
 
@@ -433,19 +492,9 @@ export const App = {
 
     if (DOM.importBackupInput) {
       DOM.importBackupInput.addEventListener('change', async (e) => {
-        if (e.target.files?.length > 0) {
-          const res = await BackupService.importBackup(e.target.files[0]);
-          if (res.success) {
-            showToast('Backup restaurado com sucesso!', 'check-circle-2');
-            this.refreshRecents();
-            if (appState.get('pdfDoc')) {
-              this.renderPages(appState.get('pageNum'));
-            }
-          } else {
-            showToast(res.message || 'Falha ao restaurar backup.', 'alert-triangle');
-          }
-          e.target.value = '';
-        }
+        const [file] = e.target.files || [];
+        if (file) await this.importBackup(file);
+        e.target.value = '';
       });
     }
 

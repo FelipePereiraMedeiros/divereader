@@ -665,7 +665,7 @@ body.focus-mode .tts-player {
   }
 }
 
-/* Aviso de versão nova: ocupa uma faixa própria para não cobrir a leitura nem os controles */
+/* Avisos (versão nova, backup): ocupam uma faixa própria para não cobrir a leitura nem os controles */
 .update-notice {
   display: flex;
   flex-wrap: wrap;
@@ -682,7 +682,7 @@ body.focus-mode .tts-player {
   display: none;
 }
 
-/* O Pomodoro flutua no canto de cima: desce para não cobrir o botão de atualizar */
-body:has(.update-notice:not([hidden])) #pomodoro-container {
-  margin-top: 48px;
+/* O Pomodoro flutua no canto de cima: desce para não cobrir os botões dos avisos */
+#pomodoro-container {
+  margin-top: var(--notices-height, 0px);
 }

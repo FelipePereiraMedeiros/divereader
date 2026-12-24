@@ -44,7 +44,7 @@
           <i data-lucide="download-cloud" style="width: 16px; height: 16px"></i>
         </button>
 
-        <button type="button" id="btn-import-backup" class="btn-ghost btn-icon" title="Importar Backup (.json)">
+        <button type="button" id="btn-import-backup" class="btn-ghost btn-icon" title="Juntar um backup a este aparelho (.json)">
           <i data-lucide="upload-cloud" style="width: 16px; height: 16px"></i>
         </button>
         <input type="file" id="import-backup-input" accept=".json,application/json" hidden />
@@ -127,12 +127,17 @@
       </div>
     </header>
 
-    <!-- AVISO DE VERSÃO NOVA -->
-    <div role="status">
+    <!-- AVISOS: VERSÃO NOVA E BACKUP JUNTADO -->
+    <div id="notices" role="status">
       <div id="update-notice" class="update-notice" hidden>
         <span>Versão nova disponível</span>
         <button type="button" id="btn-update-apply" class="btn-primary">Atualizar</button>
         <button type="button" id="btn-update-later" class="btn-ghost">Depois</button>
+      </div>
+      <div id="backup-notice" class="update-notice" hidden>
+        <span id="backup-notice-text"></span>
+        <button type="button" id="btn-backup-undo">Desfazer</button>
+        <button type="button" id="btn-backup-notice-close" class="btn-ghost">Fechar</button>
       </div>
     </div>
 
@@ -555,6 +560,25 @@
         <h4 id="documents-recents-title">Recentes</h4>
         <ul id="documents-list" class="recents-list" aria-labelledby="documents-recents-title"></ul>
         <p class="documents-hint">Os PDFs ficam guardados neste aparelho. Remover da lista não apaga grifos nem anotações.</p>
+      </div>
+    </dialog>
+
+    <!-- RESUMO DO BACKUP ANTES DE JUNTAR -->
+    <dialog id="backup-dialog" class="backup-dialog" closedby="any" aria-labelledby="backup-title">
+      <div class="modal-dialog-content">
+        <div class="modal-header">
+          <h3 id="backup-title">Juntar backup a este aparelho</h3>
+        </div>
+        <p id="backup-intro" class="backup-intro"></p>
+        <div class="backup-body">
+          <ul id="backup-totals" class="backup-totals"></ul>
+          <h4 id="backup-books-title">Por livro</h4>
+          <ul id="backup-books" class="backup-books" aria-labelledby="backup-books-title"></ul>
+        </div>
+        <div class="modal-actions">
+          <button type="button" id="btn-backup-merge" class="btn-primary">Juntar</button>
+          <button type="button" id="btn-backup-cancel" class="btn-cancel">Cancelar</button>
+        </div>
       </div>
     </dialog>
 

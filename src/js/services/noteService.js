@@ -6,6 +6,7 @@ import { appState } from '../state.js';
 import { Storage } from '../storage.js';
 import { EVENTS } from '../constants.js';
 import { PageSynthesis } from '../models/Note.js';
+import { nextVersion, noteContent, versionOf } from '../models/version.js';
 
 export const NoteService = {
   /**
@@ -16,10 +17,13 @@ export const NoteService = {
   savePageSynthesis(pageNum, content) {
     const allNotes = appState.get('manualNotes') || {};
     const textContent = typeof content === 'string' ? content : (content?.content || '');
+    const previous = allNotes[pageNum];
+    if (this.getPageSynthesis(pageNum) === textContent) return;
     const instance = new PageSynthesis({
       pageNum: Number(pageNum),
       content: textContent,
       updatedAt: new Date().toISOString(),
+      v: nextVersion(previous ? versionOf(previous, noteContent(previous)) : {}),
     });
 
     const updated = {

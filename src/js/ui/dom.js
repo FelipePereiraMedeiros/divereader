@@ -151,6 +151,19 @@ const SELECTOR_MAP = {
   btnUpdateApply: 'btn-update-apply',
   btnUpdateLater: 'btn-update-later',
 
+  // Juntar backup
+  notices: 'notices',
+  backupNotice: 'backup-notice',
+  backupNoticeText: 'backup-notice-text',
+  btnBackupUndo: 'btn-backup-undo',
+  btnBackupNoticeClose: 'btn-backup-notice-close',
+  backupDialog: 'backup-dialog',
+  backupIntro: 'backup-intro',
+  backupTotals: 'backup-totals',
+  backupBooks: 'backup-books',
+  btnBackupMerge: 'btn-backup-merge',
+  btnBackupCancel: 'btn-backup-cancel',
+
   // Diálogo de Confirmação
   confirmDialog: 'confirm-dialog',
 };

@@ -5,7 +5,17 @@
 import { appState } from '../state.js';
 import { Storage } from '../storage.js';
 import { Highlight } from '../models/Highlight.js';
+import { highlightContent, nextVersion, versionOf } from '../models/version.js';
 import { EVENTS } from '../constants.js';
+
+/** Cópia editada de um grifo, marcada como mais recente que a anterior */
+const editHighlight = (h, changes) =>
+  new Highlight({
+    ...h,
+    ...changes,
+    updatedAt: new Date().toISOString(),
+    v: nextVersion(versionOf(h, highlightContent(h))),
+  });
 
 export const HighlightService = {
   /**
@@ -115,6 +125,7 @@ export const HighlightService = {
       text: textExtracted,
       rects: normalizedRects,
       color,
+      v: nextVersion(),
     });
 
     const updatedHighlights = {
@@ -260,20 +271,7 @@ export const HighlightService = {
     const allHighlights = appState.get('highlights') || {};
     const pageHighlights = allHighlights[pageNum] || [];
 
-    const updatedPage = pageHighlights.map((h) => {
-      if (h.id === highlightId) {
-        return new Highlight({
-          id: h.id,
-          pageNum: h.pageNum,
-          text: h.text,
-          rects: h.rects,
-          color: newColor,
-          note: h.note,
-          createdAt: h.createdAt,
-        });
-      }
-      return h;
-    });
+    const updatedPage = pageHighlights.map((h) => (h.id === highlightId ? editHighlight(h, { color: newColor }) : h));
 
     const updatedHighlights = {
       ...allHighlights,
@@ -301,12 +299,9 @@ export const HighlightService = {
     const allHighlights = appState.get('highlights') || {};
     const pageList = allHighlights[pageNum] || [];
 
-    const updatedList = pageList.map((h) => {
-      if (h.id === highlightId) {
-        h.note = note;
-      }
-      return h;
-    });
+    const current = pageList.find((h) => h.id === highlightId);
+    if (!current || (current.note || '') === note) return;
+    const updatedList = pageList.map((h) => (h === current ? editHighlight(h, { note }) : h));
 
     const updatedHighlights = {
       ...allHighlights,
@@ -347,6 +342,7 @@ export const HighlightService = {
     const pageList = allHighlights[pageNum] || [];
 
     const filtered = pageList.filter((h) => h.id !== highlightId);
+    const deleted = pageList.find((h) => h.id === highlightId);
     const updatedHighlights = {
       ...allHighlights,
       [pageNum]: filtered,
@@ -354,6 +350,10 @@ export const HighlightService = {
 
     appState.set({ highlights: updatedHighlights }, EVENTS.HIGHLIGHTS_UPDATED);
     Storage.saveHighlights(appState.get('fileKey'), updatedHighlights);
+    // Sem este registro, um backup de outro aparelho traria o grifo de volta
+    if (deleted) {
+      Storage.recordDeletion(appState.get('fileKey'), highlightId, nextVersion(versionOf(deleted, highlightContent(deleted))));
+    }
 
     // Redesenha a camada na página visível
     const pageWrapper = document.querySelector(`.page-wrapper[data-page="${pageNum}"]`);
@@ -372,19 +372,7 @@ export const HighlightService = {
     const allHighlights = appState.get('highlights') || {};
     const pageList = allHighlights[pageNum] || [];
 
-    const updatedList = pageList.map((h) =>
-      h.id === highlightId
-        ? new Highlight({
-            id: h.id,
-            pageNum: h.pageNum,
-            text: h.text,
-            rects: [],
-            color: h.color,
-            note: h.note,
-            createdAt: h.createdAt,
-          })
-        : h,
-    );
+    const updatedList = pageList.map((h) => (h.id === highlightId ? editHighlight(h, { rects: [] }) : h));
 
     const updatedHighlights = { ...allHighlights, [pageNum]: updatedList };
     appState.set({ highlights: updatedHighlights }, EVENTS.HIGHLIGHTS_UPDATED);

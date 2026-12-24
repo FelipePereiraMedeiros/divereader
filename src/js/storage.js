@@ -4,10 +4,14 @@
 
 import { STORAGE_PREFIX } from './constants.js';
 import { Highlight } from './models/Highlight.js';
+import { hashText } from './models/version.js';
+import { planMerge } from './services/mergeService.js';
 
 const RECENTS_KEY = `${STORAGE_PREFIX}recentes`;
 /** Chaves com o prefixo do app que não pertencem a um documento */
 const GLOBAL_KEYS = [`${STORAGE_PREFIX}theme`, RECENTS_KEY, `${STORAGE_PREFIX}tts_voice`, `${STORAGE_PREFIX}tts_rate`];
+/** O que pode ser guardado para cada documento: chave do documento + um destes finais */
+const DOC_KEY = /^(dr2_[\s\S]+)_(highlights_v2|notes_v2|highlights|anotacoes|page|prefs|excluidos|dados)$/;
 
 export const Storage = {
   /**
@@ -17,8 +21,16 @@ export const Storage = {
    */
   loadRecents() {
     try {
-      const list = JSON.parse(localStorage.getItem(RECENTS_KEY)) || [];
-      return list
+      return this.cleanRecents(JSON.parse(localStorage.getItem(RECENTS_KEY)));
+    } catch (e) {
+      return [];
+    }
+  },
+
+  /** @param {any} list lista guardada ou vinda de um backup */
+  cleanRecents(list) {
+    return (
+      (Array.isArray(list) ? list : [])
         .filter((e) => typeof e?.key === 'string' && e.key.startsWith(STORAGE_PREFIX) && typeof e.fileName === 'string')
         .map((e) => ({
           key: e.key,
@@ -27,10 +39,8 @@ export const Storage = {
           totalPages: Number(e.totalPages) || 0,
           openedAt: Number(e.openedAt) || 0,
         }))
-        .sort((a, b) => b.openedAt - a.openedAt);
-    } catch (e) {
-      return [];
-    }
+        .sort((a, b) => b.openedAt - a.openedAt)
+    );
   },
 
   /** @param {Array} list */
@@ -144,7 +154,7 @@ export const Storage = {
       // Se já existem dados associados à hashKey, não sobrescreve
       if (hashHighlights || hashNotes || hashPage) return;
 
-      const suffixes = ['_page', '_highlights_v2', '_notes_v2', '_highlights', '_anotacoes'];
+      const suffixes = ['_page', '_highlights_v2', '_notes_v2', '_highlights', '_anotacoes', '_excluidos', '_dados'];
       for (const suffix of suffixes) {
         const val = localStorage.getItem(`${legacyKey}${suffix}`);
         if (val !== null) {
@@ -272,17 +282,29 @@ export const Storage = {
    * Executa a migração transparente de dados legados (v1 -> v2) para um arquivo
    * Suporta formatos com prefixo `> *(pág. X)* "..."` e citações multilinhas
    * @param {string} fileKey
+   * @param {(key: string) => string|null} [backupRead] converte os dados de um backup em vez dos
+   *   deste aparelho: não grava nada, e dados ilegíveis dão erro
    * @returns {{ highlights: Object, notes: Object }}
    */
-  migrateLegacyData(fileKey) {
+  migrateLegacyData(fileKey, backupRead = null) {
+    const read = backupRead || ((key) => localStorage.getItem(key));
     const migratedHighlights = {};
     const migratedNotes = {};
 
     try {
-      const legacyHighlightsRaw = localStorage.getItem(`${fileKey}_highlights`);
-      const legacyNotesRaw = localStorage.getItem(`${fileKey}_anotacoes`);
-      const existingV2HighlightsRaw = localStorage.getItem(`${fileKey}_highlights_v2`);
-      const existingV2NotesRaw = localStorage.getItem(`${fileKey}_notes_v2`);
+      const legacyHighlightsRaw = read(`${fileKey}_highlights`);
+      const legacyNotesRaw = read(`${fileKey}_anotacoes`);
+      const existingV2HighlightsRaw = read(`${fileKey}_highlights_v2`);
+      const existingV2NotesRaw = read(`${fileKey}_notes_v2`);
+
+      // Já convertido, ou nada da v1 a converter. Converter de novo traria de volta os grifos da
+      // v1 que a pessoa apagou desde então.
+      if ((existingV2HighlightsRaw && existingV2NotesRaw) || (!legacyHighlightsRaw && !legacyNotesRaw)) {
+        return {
+          highlights: existingV2HighlightsRaw ? JSON.parse(existingV2HighlightsRaw) : {},
+          notes: existingV2NotesRaw ? JSON.parse(existingV2NotesRaw) : {},
+        };
+      }
 
       const legacyHighlights = legacyHighlightsRaw ? JSON.parse(legacyHighlightsRaw) : {};
       const legacyNotes = legacyNotesRaw ? JSON.parse(legacyNotesRaw) : {};
@@ -387,17 +409,7 @@ export const Storage = {
             if (!text.trim() && quotesForPage.length > 0) {
               text = quotesForPage.shift();
             }
-            pageHighlightsList.push(
-              new Highlight({
-                id: h.id,
-                pageNum,
-                text,
-                rects: h.rects || [],
-                color: h.color || 'yellow',
-                note: h.note || '',
-                createdAt: h.createdAt || new Date().toISOString(),
-              }),
-            );
+            pageHighlightsList.push(new Highlight({ ...h, pageNum, text }));
           });
         } else {
           // Processa os retângulos legados da v1
@@ -440,7 +452,7 @@ export const Storage = {
           if (!alreadyExists && remainingQuote.trim()) {
             pageHighlightsList.push(
               new Highlight({
-                id: `quote_legacy_${pageNum}_${Math.random().toString(36).substring(2, 6)}`,
+                id: `quote_legacy_${pageNum}_${hashText(remainingQuote.trim())}`,
                 pageNum,
                 text: remainingQuote,
                 rects: [],
@@ -455,11 +467,12 @@ export const Storage = {
       }
 
       // Salva os dados migrados na v2 de forma consolidada e segura
-      if (Object.keys(migratedHighlights).length > 0 || Object.keys(migratedNotes).length > 0) {
+      if (!backupRead && (Object.keys(migratedHighlights).length > 0 || Object.keys(migratedNotes).length > 0)) {
         this.saveHighlights(fileKey, migratedHighlights);
         this.saveManualNotes(fileKey, migratedNotes);
       }
     } catch (e) {
+      if (backupRead) throw e;
       console.warn('Aviso: Falha na migração automática de dados legados:', e);
     }
 
@@ -504,24 +517,10 @@ export const Storage = {
     // 1. Coleta todas as chaves do DiveReader
     for (let i = 0; i < localStorage.length; i++) {
       const key = localStorage.key(i);
-      if (key && key.startsWith(STORAGE_PREFIX) && !GLOBAL_KEYS.includes(key)) {
-        const val = localStorage.getItem(key);
-        dataMap[key] = val;
-
-        // Extrai a raiz do fileKey
-        const baseKey = key
-          .replace(/_highlights_v2$/, '')
-          .replace(/_notes_v2$/, '')
-          .replace(/_highlights$/, '')
-          .replace(/_anotacoes$/, '')
-          .replace(/_page$/, '')
-          .replace(/_prefs$/, '');
-        if (baseKey.startsWith(STORAGE_PREFIX)) {
-          discoveredFileKeys.add(baseKey);
-        }
-      } else if (GLOBAL_KEYS.includes(key)) {
-        dataMap[key] = localStorage.getItem(key);
-      }
+      if (!key?.startsWith(STORAGE_PREFIX)) continue;
+      dataMap[key] = localStorage.getItem(key);
+      const fileKey = key.match(DOC_KEY)?.[1];
+      if (fileKey) discoveredFileKeys.add(fileKey);
     }
 
     // 2. Garante que todos os documentos encontrados estejam sincronizados no padrão v2
@@ -543,78 +542,67 @@ export const Storage = {
   },
 
   /**
-   * Restaura e converte dados de backup de qualquer versão (v1 plana ou v2 envelopada)
+   * Compara um backup de qualquer versão (v1 plana ou v2 envelopada) com o que há neste aparelho,
+   * sem gravar nada
+   * @param {Object} backupPayload
+   * @returns {{ writes: Map<string, string>, count: number, fileKeys: string[], summary: Object }}
+   */
+  planBackup(backupPayload) {
+    return planMerge(backupPayload, {
+      read: (key) => localStorage.getItem(key),
+      docKey: DOC_KEY,
+      recentsKey: RECENTS_KEY,
+      cleanRecents: this.cleanRecents,
+      readStudyData: (fileKey, read) => this.migrateLegacyData(fileKey, read),
+    });
+  },
+
+  /**
+   * Junta um backup aos dados deste aparelho
    * @param {Object} backupPayload
    * @returns {{ count: number, documentsCount: number, fileKeys: string[] }}
    */
   restoreBackup(backupPayload) {
-    let count = 0;
-    const discoveredFileKeys = new Set();
+    const { writes, count, fileKeys } = this.planBackup(backupPayload);
+    this.applyWrites(writes);
+    return { count, documentsCount: fileKeys.length, fileKeys };
+  },
 
-    if (!backupPayload || typeof backupPayload !== 'object') {
-      return { count: 0, documentsCount: 0, fileKeys: [] };
+  /**
+   * Grava tudo ou nada: se uma chave não couber, as anteriores voltam ao que eram
+   * @param {Map<string, string|null>} writes null apaga a chave
+   * @returns {Map<string, string|null>} valores anteriores, para desfazer
+   */
+  applyWrites(writes) {
+    const previous = new Map([...writes.keys()].map((key) => [key, localStorage.getItem(key)]));
+    const put = (entries) =>
+      entries.forEach((value, key) => (value === null ? localStorage.removeItem(key) : localStorage.setItem(key, value)));
+    try {
+      put(writes);
+    } catch (e) {
+      // Libera primeiro o que foi gravado: os valores antigos já couberam antes
+      writes.forEach((value, key) => localStorage.removeItem(key));
+      put(previous);
+      throw e;
     }
+    return previous;
+  },
 
-    // Identifica se o backup está no formato envelopado ({ data: { ... } }) ou plano ({ "dr2_...": "..." })
-    const sourceData =
-      backupPayload.data && typeof backupPayload.data === 'object'
-        ? backupPayload.data
-        : backupPayload;
-
-    // 1. Injeta todas as chaves no localStorage com tratamento de tipos
-    for (const [key, val] of Object.entries(sourceData)) {
-      if (key && key.startsWith(STORAGE_PREFIX)) {
-        let stringValue = '';
-        if (typeof val === 'string') {
-          stringValue = val;
-        } else if (typeof val === 'object' && val !== null) {
-          stringValue = JSON.stringify(val);
-        } else {
-          stringValue = String(val);
-        }
-
-        if (key === RECENTS_KEY) {
-          // Junta com os recentes deste aparelho em vez de substituí-los
-          const local = this.loadRecents();
-          localStorage.setItem(key, stringValue);
-          const merged = new Map();
-          [...this.loadRecents(), ...local].forEach((entry) => {
-            const known = merged.get(entry.key);
-            if (!known || known.openedAt < entry.openedAt) merged.set(entry.key, entry);
-          });
-          this.saveRecents([...merged.values()]);
-        } else {
-          localStorage.setItem(key, stringValue);
-        }
-        count++;
-
-        // Descobre as chaves dos documentos importados
-        if (!GLOBAL_KEYS.includes(key)) {
-          const baseKey = key
-            .replace(/_highlights_v2$/, '')
-            .replace(/_notes_v2$/, '')
-            .replace(/_highlights$/, '')
-            .replace(/_anotacoes$/, '')
-            .replace(/_page$/, '')
-          .replace(/_prefs$/, '');
-          if (baseKey.startsWith(STORAGE_PREFIX)) {
-            discoveredFileKeys.add(baseKey);
-          }
-        }
-      }
+  /**
+   * Registra a exclusão de um grifo, para que um backup de outro aparelho não o traga de volta
+   * @param {string} fileKey
+   * @param {string} highlightId
+   * @param {Object} v versão da exclusão
+   */
+  recordDeletion(fileKey, highlightId, v) {
+    if (!fileKey) return;
+    try {
+      const key = `${fileKey}_excluidos`;
+      const deleted = JSON.parse(localStorage.getItem(key) || '{}');
+      localStorage.setItem(key, JSON.stringify({ ...deleted, [highlightId]: { v } }));
+    } catch (e) {
+      console.error('Erro ao registrar exclusão de grifo:', e);
     }
-
-    // 2. Executa a migração automática para cada documento importado para garantir a v2
-    const fileKeysList = Array.from(discoveredFileKeys);
-    fileKeysList.forEach((fileKey) => {
-      this.migrateLegacyData(fileKey);
-    });
-
-    return {
-      count,
-      documentsCount: fileKeysList.length,
-      fileKeys: fileKeysList,
-    };
   },
 
   /**

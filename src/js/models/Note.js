@@ -8,15 +8,18 @@ export class PageSynthesis {
    * @param {number} params.pageNum
    * @param {string} [params.content='']
    * @param {string} [params.updatedAt]
+   * @param {Object} [params.v] Versão para juntar backups (ver version.js)
    */
   constructor({
     pageNum,
     content = '',
     updatedAt = new Date().toISOString(),
+    v,
   }) {
     this.pageNum = Number(pageNum);
     this.content = content;
     this.updatedAt = updatedAt;
+    this.v = v;
   }
 
   /**
@@ -32,6 +35,7 @@ export class PageSynthesis {
       pageNum: this.pageNum,
       content: this.content,
       updatedAt: this.updatedAt,
+      ...(this.v && { v: this.v }),
     };
   }
 

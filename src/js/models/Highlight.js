@@ -12,6 +12,8 @@ export class Highlight {
    * @param {string} [params.color='yellow']
    * @param {string} [params.note='']
    * @param {string} [params.createdAt]
+   * @param {string} [params.updatedAt]
+   * @param {Object} [params.v] Versão para juntar backups (ver version.js)
    */
   constructor({
     id = `hl_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`,
@@ -23,6 +25,7 @@ export class Highlight {
     tags = [],
     createdAt = new Date().toISOString(),
     updatedAt = new Date().toISOString(),
+    v,
   }) {
     this.id = id;
     this.pageNum = Number(pageNum);
@@ -33,6 +36,7 @@ export class Highlight {
     this.tags = Array.isArray(tags) ? tags : [];
     this.createdAt = createdAt;
     this.updatedAt = updatedAt;
+    this.v = v;
   }
 
   /**
@@ -66,6 +70,7 @@ export class Highlight {
       tags: this.tags,
       createdAt: this.createdAt,
       updatedAt: this.updatedAt,
+      ...(this.v && { v: this.v }),
     };
   }
 
