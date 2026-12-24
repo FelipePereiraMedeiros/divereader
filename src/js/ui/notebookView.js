@@ -30,10 +30,35 @@ export const NotebookView = {
   notepadSaveTimeout: null,
   lastNotepadPage: null,
 
+  /** Gravações dos campos do Caderno que ainda esperam o debounce */
+  pendingFieldSaves: new Set(),
+
   /**
-   * Salva imediatamente qualquer síntese pendente no notepad antes de mudar de página
+   * Salva um campo do Caderno pouco depois da última digitação, ou na hora ao perder o foco
+   * @param {HTMLInputElement|HTMLTextAreaElement} field
+   * @param {Function} save
+   * @param {number} delay
+   */
+  autoSaveField(field, save, delay) {
+    let timer = null;
+    const commit = () => {
+      clearTimeout(timer);
+      if (this.pendingFieldSaves.delete(commit)) save();
+    };
+    field.oninput = () => {
+      clearTimeout(timer);
+      this.pendingFieldSaves.add(commit);
+      timer = setTimeout(commit, delay);
+    };
+    field.onblur = commit;
+  },
+
+  /**
+   * Salva imediatamente o que ainda está pendente (notas de grifo e síntese) antes de mudar de
+   * página, trocar de documento ou fechar a aba
    */
   flushPendingSynthesis() {
+    [...this.pendingFieldSaves].forEach((commit) => commit());
     if (this.notepadSaveTimeout) {
       clearTimeout(this.notepadSaveTimeout);
       this.notepadSaveTimeout = null;
@@ -442,19 +467,11 @@ export const NotebookView = {
           // Evento: Editar Nota do Grifo em Tempo Real (Silencioso para não destruir foco)
           const noteInput = card.querySelector('.highlight-card-note input');
           if (noteInput) {
-            let inputTimeout;
-            noteInput.oninput = () => {
-              clearTimeout(inputTimeout);
-              inputTimeout = setTimeout(() => {
-                HighlightService.updateHighlightNote(hPageNum, h.id, noteInput.value, { silent: true });
-              }, 400);
-            };
-            // Perder o foco grava na hora: evita perder a nota ao trocar de documento,
-            // fechar o Caderno ou recarregar dentro da janela do debounce.
-            noteInput.onblur = () => {
-              clearTimeout(inputTimeout);
-              HighlightService.updateHighlightNote(hPageNum, h.id, noteInput.value, { silent: true });
-            };
+            this.autoSaveField(
+              noteInput,
+              () => HighlightService.updateHighlightNote(hPageNum, h.id, noteInput.value, { silent: true }),
+              400,
+            );
           }
 
           container.appendChild(card);
@@ -708,14 +725,9 @@ export const NotebookView = {
           // Ação: Editar Nota da Citação em Tempo Real (Silenciosa para preservar foco)
           const noteInput = item.querySelector('.global-quote-note-input');
           if (noteInput) {
-            let noteTimer;
-            noteInput.onblur = () => {
-              clearTimeout(noteTimer);
-              HighlightService.updateHighlightNote(pageNum, h.id, noteInput.value, { silent: true });
-            };
-            noteInput.oninput = () => {
-              clearTimeout(noteTimer);
-              noteTimer = setTimeout(() => {
+            this.autoSaveField(
+              noteInput,
+              () => {
                 HighlightService.updateHighlightNote(pageNum, h.id, noteInput.value, { silent: true });
                 if (appState.get('pageNum') === pageNum) {
                   const cardInput = (DOM.highlightsContainer || document).querySelector(
@@ -725,8 +737,9 @@ export const NotebookView = {
                     cardInput.value = noteInput.value;
                   }
                 }
-              }, 300);
-            };
+              },
+              300,
+            );
           }
 
           // Ação: Localizar e piscar no PDF (com auto-fechamento no mobile)
@@ -785,16 +798,16 @@ export const NotebookView = {
 
         const synthTextarea = synthesisSection.querySelector('.global-synthesis-textarea');
         if (synthTextarea) {
-          let synthTimer;
-          synthTextarea.oninput = () => {
-            clearTimeout(synthTimer);
-            synthTimer = setTimeout(() => {
+          this.autoSaveField(
+            synthTextarea,
+            () => {
               NoteService.savePageSynthesis(pageNum, synthTextarea.value);
               if (appState.get('pageNum') === pageNum && DOM.notepad) {
                 DOM.notepad.value = synthTextarea.value;
               }
-            }, 300);
-          };
+            },
+            300,
+          );
         }
 
         pageCard.appendChild(synthesisSection);
