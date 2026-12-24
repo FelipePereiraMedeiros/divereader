@@ -31,6 +31,8 @@ const TAB_DOCUMENT_KEY = 'dr2_aba_documento';
 
 export const App = {
   expectedDocument: null,
+  /** Onde abrir o próximo documento, se for este: { key, page, highlightId } */
+  pendingPlace: null,
   focusTimer: null,
   renderToken: 0,
   loadToken: 0,
@@ -60,6 +62,7 @@ export const App = {
     // Inicializa componentes de UI
     NotebookView.init({
       onNavigatePage: (pageNum) => this.goToPage(pageNum, true),
+      onOpenLibraryResult: (result) => this.openLibraryResult(result),
     });
     QuickHighlightTooltip.init({
       onReadFromSelection: ({ pageNum, point }) => this.startReadAloud({ pageNum, point }),
@@ -250,6 +253,30 @@ export const App = {
     }
   },
 
+  /** Resultado da busca em todos os livros: abre o livro certo, na página e no grifo certos */
+  async openLibraryResult({ key, title, page, highlightId, isCached }) {
+    NotebookView.flushPendingSynthesis();
+    if (!highlightId) NotebookView.leaveLibrary(); // a síntese se lê no Caderno
+    else if (window.innerWidth <= 820) NotebookView.toggleSidebar(false);
+
+    if (key === appState.get('fileKey') && appState.get('pdfDoc')) {
+      await this.goToPage(page, true);
+      this.revealHighlight(page, highlightId);
+      return;
+    }
+    this.pendingPlace = { key, page, highlightId };
+    if (isCached && (await this.openCachedPdf({ key }))) return;
+    this.expectedDocument = { key, title: title || 'livro sem nome' };
+    showToast(`Escolha o arquivo de “${title || 'livro sem nome'}” para abrir na página ${page}.`, 'folder-open', 6000);
+    DOM.fileInput?.click();
+  },
+
+  /** Pisca um grifo assim que a página dele estiver desenhada (no modo contínuo, demora um pouco) */
+  revealHighlight(pageNum, highlightId, attempts = 12) {
+    if (!highlightId || HighlightService.flashHighlight(pageNum, highlightId) || attempts <= 0) return;
+    setTimeout(() => this.revealHighlight(pageNum, highlightId, attempts - 1), 150);
+  },
+
   async removeRecent(entry) {
     const list = DOM.documentsDialog?.open ? DOM.documentsList : DOM.emptyRecentsList;
     const index = [...(list?.querySelectorAll('.recent-remove') || [])].indexOf(document.activeElement);
@@ -290,7 +317,7 @@ export const App = {
   },
 
   pickFile() {
-    this.expectedDocument = null;
+    this.expectedDocument = this.pendingPlace = null;
     DOM.fileInput?.click();
   },
 
@@ -400,7 +427,7 @@ export const App = {
         // Permite reabrir o mesmo arquivo logo em seguida
         e.target.value = '';
       });
-      DOM.fileInput.addEventListener('cancel', () => (this.expectedDocument = null));
+      DOM.fileInput.addEventListener('cancel', () => (this.expectedDocument = this.pendingPlace = null));
     }
 
     if (DOM.btnEmptyOpen) {
@@ -656,6 +683,7 @@ export const App = {
     this.expectedDocument = null;
     const isPdf = file && (file.type === 'application/pdf' || file.name.toLowerCase().endsWith('.pdf'));
     if (!isPdf) {
+      this.pendingPlace = null;
       return showToast('Por favor, selecione um arquivo PDF válido.', 'file-warning');
     }
 
@@ -746,6 +774,12 @@ export const App = {
       });
 
       let pageNum = Storage.loadPage(fileKey) || 1;
+      const place = this.pendingPlace?.key === fileKey ? this.pendingPlace : null;
+      this.pendingPlace = null;
+      if (place) {
+        if (place.page !== pageNum) this.rememberPage(pageNum); // "Voltar à pág." de onde parou
+        pageNum = place.page;
+      }
       if (!appState.isSinglePageMode() && pageNum % 2 === 0) {
         pageNum -= 1;
       }
@@ -759,11 +793,13 @@ export const App = {
       this.updateBodyMode();
       this.updateZoomUI();
       await this.renderPages(pageNum);
+      if (place) this.revealHighlight(place.page, place.highlightId);
 
       showToast(welcome, 'check-circle-2');
       return true;
     } catch (error) {
       if (loadToken !== this.loadToken) return false;
+      this.pendingPlace = null;
       console.error('Erro ao carregar PDF:', error);
       const isPassword = error?.name === 'PasswordException';
       showToast(
@@ -1348,6 +1384,8 @@ export const App = {
     const fileKey = appState.get('fileKey');
     if (!fileKey) return;
     Storage.saveDocPreferences(fileKey, {
+      // O nome identifica o livro na busca do Caderno quando ele já saiu dos recentes
+      fileName: appState.get('fileName'),
       zoomLevel: appState.get('zoomLevel'),
       zoomMode: appState.get('zoomMode'),
       readingMode: appState.get('readingMode'),

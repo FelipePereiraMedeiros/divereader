@@ -550,6 +550,35 @@ export const Storage = {
   },
 
   /**
+   * Livros com grifos ou sínteses neste aparelho, do último aberto para o mais antigo
+   * @returns {Array<{ key: string, title: string }>} título vazio se o nome não foi guardado
+   */
+  listStudyDocuments() {
+    const stored = Array.from({ length: localStorage.length }, (_, i) => localStorage.key(i));
+    const keys = new Set();
+    for (const key of new Set([...stored, ...unsaved.keys()])) {
+      const [, fileKey, part] = key.match(DOC_KEY) || [];
+      if (['highlights_v2', 'notes_v2', 'highlights', 'anotacoes'].includes(part)) keys.add(fileKey);
+    }
+    const recents = this.loadRecents();
+    // A chave antiga, por nome e tamanho, continua guardada depois de convertida: é uma cópia velha
+    recents.forEach((e) => {
+      const legacyKey = this.generateFileKey(e.fileName, e.fileSize);
+      if (legacyKey !== e.key && keys.has(e.key)) keys.delete(legacyKey);
+    });
+    const order = (key) => (recents.findIndex((e) => e.key === key) + 1 || Infinity);
+    return [...keys]
+      .sort((a, b) => order(a) - order(b) || 0)
+      .map((key) => {
+        const fileName =
+          recents.find((e) => e.key === key)?.fileName ||
+          this.loadDocPreferences(key)?.fileName ||
+          (key.startsWith(`${STORAGE_PREFIX}sha_`) ? '' : key.slice(STORAGE_PREFIX.length).replace(/_\d+$/, ''));
+        return { key, title: fileName.replace(/\.pdf$/i, '') };
+      });
+  },
+
+  /**
    * Coleta todos os dados de estudo formatados para exportação
    * @returns {{ version: string, format: string, exportedAt: string, totalDocuments: number, data: Object.<string, string> }}
    */

@@ -6,9 +6,13 @@
 import { appState } from '../state.js';
 import { HighlightService } from '../services/highlightService.js';
 import { NoteService } from '../services/noteService.js';
+import { findMatches, foldQuery, foldText, matchRange } from '../services/searchService.js';
+import { LibrarySearchService } from '../services/librarySearchService.js';
+import { renderLibraryResults } from './libraryResults.js';
 import { DialogService } from './dialogs.js';
 import { showToast } from './toast.js';
 import { DOM, refreshIcons } from './dom.js';
+import { listCachedKeys } from '../storage/indexedDB.js';
 import { EVENTS } from '../constants.js';
 
 // Templates SVG pré-compilados para eliminar Layout Thrashing na renderização de listas longas de grifos
@@ -27,6 +31,8 @@ const SVG_ICONS = {
 export const NotebookView = {
   /** Callback opcional de navegação externa */
   onNavigatePage: null,
+  /** Abre um resultado da busca em todos os livros: ({ key, title, page, highlightId, isCached }) => void */
+  onOpenLibraryResult: null,
   notepadSaveTimeout: null,
   lastNotepadPage: null,
 
@@ -93,19 +99,32 @@ export const NotebookView = {
   },
 
   /**
-   * Destaca termos coincidentes da busca no texto
+   * Destaca termos coincidentes da busca no texto, sem diferenciar maiúsculas nem acentos
    * @param {string} text
    * @param {string} query
-   * @returns {string}
+   * @returns {string} HTML com o texto escapado
    */
   highlightMatch(text, query) {
     if (!text) return '';
-    const safeText = this.escapeHtml(text);
-    if (!query || !query.trim()) return safeText;
+    const foldedQuery = foldQuery(query);
+    const { folded, map } = foldText(text);
+    let html = '';
+    let from = 0;
+    findMatches(folded, foldedQuery).forEach((at) => {
+      const { start, end } = matchRange(text, map, at, foldedQuery.length);
+      html += `${this.escapeHtml(text.slice(from, start))}<mark class="search-match">${this.escapeHtml(text.slice(start, end))}</mark>`;
+      from = end;
+    });
+    return html + this.escapeHtml(text.slice(from));
+  },
 
-    const q = query.trim().replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-    const regex = new RegExp(`(${q})`, 'gi');
-    return safeText.replace(regex, '<mark class="search-match">$1</mark>');
+  /**
+   * O texto contém o termo? Sem diferenciar maiúsculas nem acentos
+   * @param {string} text
+   * @param {string} foldedQuery saída de foldQuery
+   */
+  contains(text, foldedQuery) {
+    return !foldedQuery || foldText(text || '').folded.includes(foldedQuery);
   },
 
   /**
@@ -115,10 +134,14 @@ export const NotebookView = {
     if (callbacks.onNavigatePage) {
       this.onNavigatePage = callbacks.onNavigatePage;
     }
+    if (callbacks.onOpenLibraryResult) {
+      this.onOpenLibraryResult = callbacks.onOpenLibraryResult;
+    }
 
     // Reatividade: renderiza sempre que os grifos mudarem
     appState.on(EVENTS.HIGHLIGHTS_UPDATED, () => {
       this.render();
+      this.renderLibrary();
     });
 
     // Campo de Busca em Tempo Real com Debounce
@@ -136,6 +159,7 @@ export const NotebookView = {
         searchTimeout = setTimeout(() => {
           appState.set({ searchQuery: query });
           this.render();
+          this.renderLibrary();
         }, 150);
       });
     }
@@ -146,6 +170,15 @@ export const NotebookView = {
         appState.set({ searchQuery: '' });
         clearBtn.classList.add('hidden');
         this.render();
+        this.renderLibrary();
+      };
+    }
+
+    if (DOM.notebookSearchAll) {
+      DOM.notebookSearchAll.onchange = () => {
+        this.flushPendingSynthesis();
+        this.renderLibrary();
+        if (DOM.notebookSearchAll.checked) searchInput?.focus();
       };
     }
 
@@ -166,6 +199,7 @@ export const NotebookView = {
         const color = chip.dataset.color || 'all';
         appState.set({ activeColorFilter: color });
         this.render();
+        this.renderLibrary();
       });
     }
 
@@ -319,6 +353,33 @@ export const NotebookView = {
     }
   },
 
+  /** Com "todos os livros" marcado, os resultados tomam o lugar das abas */
+  async renderLibrary() {
+    if (!DOM.notebookLibrary) return;
+    const active = Boolean(DOM.notebookSearchAll?.checked);
+    DOM.sidebar?.classList.toggle('searching-library', active);
+    DOM.notebookLibrary.hidden = !active;
+    if (!active) return;
+    const cached = new Set(await listCachedKeys());
+    const query = appState.get('searchQuery') || '';
+    renderLibraryResults({
+      listEl: DOM.notebookLibraryList,
+      statusEl: DOM.notebookLibraryStatus,
+      query,
+      result: LibrarySearchService.search(query, appState.get('activeColorFilter') || 'all'),
+      cached,
+      currentKey: appState.get('fileKey'),
+      onOpen: (result) => this.onOpenLibraryResult?.(result),
+    });
+  },
+
+  /** Volta às abas, na página do documento, mantendo o termo digitado */
+  leaveLibrary() {
+    if (DOM.notebookSearchAll) DOM.notebookSearchAll.checked = false;
+    this.renderLibrary();
+    this.switchTab('page');
+  },
+
   /**
    * Renderiza os dados do caderno para a página ativa com filtros de busca e cor
    */
@@ -326,7 +387,7 @@ export const NotebookView = {
     const pageNum = appState.get('pageNum') || 1;
     const isSingle = appState.isSinglePageMode();
     const highlights = appState.get('highlights') || {};
-    const searchQuery = (appState.get('searchQuery') || '').trim().toLowerCase();
+    const searchQuery = foldQuery(appState.get('searchQuery'));
     const activeColorFilter = appState.get('activeColorFilter') || 'all';
 
     // Obtém grifos da página ativa (e da página direita se estiver no modo livro aberto de 2 páginas)
@@ -342,10 +403,7 @@ export const NotebookView = {
       const matchColor = activeColorFilter === 'all' || (h.color || 'yellow') === activeColorFilter;
       if (!matchColor) return false;
 
-      if (!searchQuery) return true;
-      const matchText = (h.text || '').toLowerCase().includes(searchQuery);
-      const matchNote = (h.note || '').toLowerCase().includes(searchQuery);
-      return matchText || matchNote;
+      return this.contains(h.text, searchQuery) || this.contains(h.note, searchQuery);
     });
 
     // Atualiza a lista de cards de grifos
@@ -598,7 +656,7 @@ export const NotebookView = {
     if (!globalViewEl) return;
     const highlights = appState.get('highlights') || {};
     const manualNotes = appState.get('manualNotes') || {};
-    const searchQuery = (appState.get('searchQuery') || '').trim().toLowerCase();
+    const searchQuery = foldQuery(appState.get('searchQuery'));
     const activeColorFilter = appState.get('activeColorFilter') || 'all';
 
     const pageSet = new Set([
@@ -616,14 +674,10 @@ export const NotebookView = {
       const matchingHighlights = pageHighlights.filter((h) => {
         const matchColor = activeColorFilter === 'all' || (h.color || 'yellow') === activeColorFilter;
         if (!matchColor) return false;
-        if (!searchQuery) return true;
-        return (
-          (h.text || '').toLowerCase().includes(searchQuery) ||
-          (h.note || '').toLowerCase().includes(searchQuery)
-        );
+        return this.contains(h.text, searchQuery) || this.contains(h.note, searchQuery);
       });
 
-      const matchSynthesis = !searchQuery || pageSynthesis.toLowerCase().includes(searchQuery);
+      const matchSynthesis = this.contains(pageSynthesis, searchQuery);
 
       return matchingHighlights.length > 0 || (matchSynthesis && pageSynthesis.length > 0 && activeColorFilter === 'all');
     });
@@ -649,11 +703,7 @@ export const NotebookView = {
       const matchingHighlights = pageHighlights.filter((h) => {
         const matchColor = activeColorFilter === 'all' || (h.color || 'yellow') === activeColorFilter;
         if (!matchColor) return false;
-        if (!searchQuery) return true;
-        return (
-          (h.text || '').toLowerCase().includes(searchQuery) ||
-          (h.note || '').toLowerCase().includes(searchQuery)
-        );
+        return this.contains(h.text, searchQuery) || this.contains(h.note, searchQuery);
       });
 
       const pageCard = document.createElement('div');

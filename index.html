@@ -215,6 +215,10 @@
               <i data-lucide="x" style="width: 12px; height: 12px;"></i>
             </button>
           </div>
+          <label class="notebook-scope">
+            <input type="checkbox" id="notebook-search-all" aria-controls="notebook-library" />
+            <span>Procurar em todos os livros</span>
+          </label>
           <div class="color-filter-chips" id="color-filter-chips" role="group" aria-label="Filtrar por cor">
             <button class="color-chip active" data-color="all" aria-pressed="true" aria-label="Filtrar: Todas as cores" title="Todas as cores">Todos</button>
             <button class="color-chip color-yellow" data-color="yellow" aria-pressed="false" aria-label="Filtrar: Amarelo: Conceito" title="🟡 Conceito"></button>
@@ -224,6 +228,12 @@
             <button class="color-chip color-purple" data-color="purple" aria-pressed="false" aria-label="Filtrar: Roxo: Tese" title="🟣 Tese"></button>
           </div>
         </div>
+
+        <!-- Resultados da busca em todos os livros (no lugar das abas) -->
+        <section id="notebook-library" class="notebook-library" aria-label="Resultados em todos os livros" hidden>
+          <p id="notebook-library-status" role="status"></p>
+          <div id="notebook-library-list"></div>
+        </section>
 
         <div class="sidebar-tabs" role="tablist">
           <button id="tab-btn-page" class="active" role="tab" aria-selected="true" aria-controls="tab-page">

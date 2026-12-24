@@ -102,6 +102,10 @@ const SELECTOR_MAP = {
   notebookSearchInput: 'notebook-search-input',
   btnClearSearch: 'btn-clear-search',
   colorFilterChips: 'color-filter-chips',
+  notebookSearchAll: 'notebook-search-all',
+  notebookLibrary: 'notebook-library',
+  notebookLibraryStatus: 'notebook-library-status',
+  notebookLibraryList: 'notebook-library-list',
 
   // Pomodoro
   pomodoroContainer: 'pomodoro-container',
