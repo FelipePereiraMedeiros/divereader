@@ -169,7 +169,7 @@ input[type="file"] {
 }
 
 #page-input {
-  width: 44px;
+  width: 56px;
   text-align: center;
   border: 1px solid transparent;
   border-bottom: 1px solid var(--border-color);
@@ -680,4 +680,9 @@ body.focus-mode .tts-player {
 
 .update-notice[hidden] {
   display: none;
+}
+
+/* O Pomodoro flutua no canto de cima: desce para não cobrir o botão de atualizar */
+body:has(.update-notice:not([hidden])) #pomodoro-container {
+  margin-top: 48px;
 }

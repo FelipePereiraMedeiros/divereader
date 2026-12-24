@@ -35,6 +35,11 @@
   font-size: 13px;
 }
 
+/* Botão nativo de limpar legível no fundo escuro */
+.theme-dark .search-panel-bar input {
+  color-scheme: dark;
+}
+
 /* O contorno de foco já é o da moldura do campo */
 .search-panel-bar input:focus-visible {
   outline: none;
@@ -158,19 +163,35 @@
   outline-color: #fdba74;
 }
 
-/* Celular: barra por cima da página; a lista recolhe ao escolher um resultado */
+/* Celular: a barra ocupa o topo da área de leitura (por cima, esconderia um resultado na primeira
+   linha da página) e a lista abre sobre a página, recolhendo ao escolher um resultado */
 @media (max-width: 820px) {
+  body.search-open .main-workspace {
+    flex-direction: column;
+  }
+
+  body.search-open #book-container {
+    height: auto;
+    min-height: 0;
+  }
+
   .search-panel {
-    position: absolute;
-    top: 0;
-    left: 0;
-    right: 0;
-    width: auto;
-    max-height: min(60%, 420px);
+    position: relative;
+    width: 100%;
     border-right: none;
     border-bottom: 1px solid var(--border-color);
-    box-shadow: var(--shadow-lg);
     z-index: 160;
+  }
+
+  .search-panel-results {
+    position: absolute;
+    top: 100%;
+    left: 0;
+    right: 0;
+    max-height: 42dvh;
+    background-color: var(--ui-bg);
+    border-bottom: 1px solid var(--border-color);
+    box-shadow: var(--shadow-lg);
   }
 
   .search-panel-bar {

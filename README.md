@@ -27,7 +27,7 @@ subcaminho.
 arquivos e hashes da versão. Sem isso, quem já usa o app continua na versão anterior. O `npm test`
 falha quando o `sw.js` está desatualizado.
 
-Quem está com o app aberto recebe o aviso "Há uma versão nova"; ao aceitar, ou ao fechar e abrir, a
+Quem está com o app aberto recebe o aviso "Versão nova disponível"; ao aceitar, ou ao fechar e abrir, a
 troca acontece. Em `localhost` o service worker não é registrado, para não esconder as edições.
 
 ## Onde ficam os dados

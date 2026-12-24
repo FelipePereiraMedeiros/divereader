@@ -178,11 +178,9 @@ export const SearchPanel = {
     if (!el || !container) return;
     const r = el.getBoundingClientRect();
     const c = container.getBoundingClientRect();
-    // No celular o painel fica por cima do topo da área de leitura
-    const panel = window.innerWidth <= 820 ? DOM.searchPanel.offsetHeight : 0;
     const margin = c.height * 0.12;
     const visible =
-      r.top >= c.top + panel + 8 && r.bottom <= c.bottom - margin && r.left >= c.left && r.right <= c.right;
+      r.top >= c.top && r.bottom <= c.bottom - margin && r.left >= c.left && r.right <= c.right;
     if (!visible) el.scrollIntoView({ behavior: 'instant', block: 'center', inline: 'center' });
   },
 
