@@ -10,12 +10,15 @@ const activeRenderTasks = new Map();
 
 export const PdfService = {
   /**
-   * Inicializa o worker do PDF.js
+   * Inicializa o worker do PDF.js, servido pelo próprio site. O endereço é relativo à página
+   * porque o app roda na raiz do repositório, num subcaminho (GitHub Pages) e a partir do build.
    */
   initWorker() {
     if (typeof window !== 'undefined' && window.pdfjsLib) {
-      window.pdfjsLib.GlobalWorkerOptions.workerSrc =
-        'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/2.16.105/pdf.worker.min.js';
+      window.pdfjsLib.GlobalWorkerOptions.workerSrc = new URL(
+        'vendor/pdfjs/pdf.worker.min.js',
+        document.baseURI,
+      ).href;
     }
   },
 

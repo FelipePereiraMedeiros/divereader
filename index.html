@@ -13,12 +13,11 @@
   <link rel="icon"
     href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><text y=%22.9em%22 font-size=%2290%22>🌊</text></svg>" />
 
-  <!-- Motor Exclusivo: PDF.js -->
-  <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/2.16.105/pdf.min.js"></script>
-
-  <!-- Biblioteca de Ícones (Lucide) -->
-  <!-- Versão fixada: "@latest" pode quebrar ícones renomeados sem aviso -->
-  <script src="https://unpkg.com/lucide@0.460.0/dist/umd/lucide.min.js"></script>
+  <!-- Bibliotecas servidas pelo próprio site (vite-ignore: o build copia vendor/ sem processar) -->
+  <!-- PDF.js 2.16.105 -->
+  <script src="./vendor/pdfjs/pdf.min.js" vite-ignore></script>
+  <!-- Lucide 0.460.0 (ícones) -->
+  <script src="./vendor/lucide/lucide.min.js" vite-ignore></script>
 
   <!-- Folhas de Estilo Modulares -->
   <link rel="stylesheet" href="./src/css/main.css" />
