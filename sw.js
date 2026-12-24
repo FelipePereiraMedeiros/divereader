@@ -1,0 +1,116 @@
+/**
+ * Service worker: faz o DiveReader abrir sem internet.
+ *
+ * Cada versão tem o próprio cache, preenchido por inteiro na instalação e com o hash de cada
+ * arquivo conferido. Se um deles não bater (publicação pela metade, por exemplo), a instalação
+ * falha, a versão atual continua servindo e o navegador tenta de novo depois. Assim nunca há
+ * arquivos de versões diferentes na mesma página.
+ *
+ * Só os arquivos listados aqui passam pelo cache. PDFs, grifos e notas ficam no IndexedDB e no
+ * localStorage, que este arquivo não acessa.
+ */
+
+// <gerado> por `npm run sw`; não edite à mão
+const VERSION = 'oLZ3C9hbGRbh';
+const FILES = {
+  'icons/apple-touch-icon.png': 'sha256-M+tdfus7xm2Sy6Q80PwlwRyREg9XYjIBR7i8ESa8f9o=',
+  'icons/icon-192.png': 'sha256-z1L09RHw/8Qnxp4bHP7SFduEPC3SXzrDQ+5nInYTnkE=',
+  'icons/icon-512.png': 'sha256-2XQ81VE+3rQ+6oHnLJmQOXRYaekeoUZHE5ax675ZyaA=',
+  'icons/icon-maskable-512.png': 'sha256-YyZ3zptgsLb6s90S4nQD1fp7S4X0KT43xstqOf2Qysc=',
+  'icons/icon.svg': 'sha256-zvK1l3CH5X5IZlqKO4opul2r3vF7mkkUspG6Dy0tR/A=',
+  'index.html': 'sha256-pitSw08di408nQjcKADKskPVDLGumWLKmX/ht5j+qf4=',
+  'manifest.webmanifest': 'sha256-5sJb/L66RU82QxmebrcoPMQ2C/XdtabYrDTrqAaHxO0=',
+  'src/css/base.css': 'sha256-g93MtdmJWfr5N1ZJf/YA0oDr1HufIdKBfqwwMU6rmiM=',
+  'src/css/dialogs.css': 'sha256-m/NoQ2bcY8syii/hd0QLHCDtF9JNtevlImpRjVCVvl4=',
+  'src/css/layout.css': 'sha256-bw1CE9cE9RUELslBWRfQZkwQ181u4VXh+gvZi+OTjhM=',
+  'src/css/main.css': 'sha256-y3iXIdnivU2Ec1O8RkMvQIrwa95K2Jfxq8sIO8yGraM=',
+  'src/css/mobile.css': 'sha256-wLNplWmMG4floL9zzqiP8EWWiFlzapV26O3iK5NpV3M=',
+  'src/css/pomodoro.css': 'sha256-jxI5lcC+YwH0l0kq+Osr4aylKOOciruZ1b4suoLJRRw=',
+  'src/css/reader.css': 'sha256-1XtcKzT+uKABkDJwuG7Hge2BMaswjVGlIEB0RJHWfZI=',
+  'src/css/recents.css': 'sha256-LRLoRBKKkpIjLY2GbQ8L3/YIwnGbH/IUAWQdP58MMB4=',
+  'src/css/search.css': 'sha256-Wu2266fzXweU54WO/6K7a8ljmHtNd7XDE87Cc3avUFU=',
+  'src/css/sidebar.css': 'sha256-y1I1quzeKrYU8jOb6XfV5mfjUU85xfxBF3Bcz7ozfyU=',
+  'src/css/tokens.css': 'sha256-XD7vVWFTFI52AF9NOO+qm/tgKAEX2t19FJcZ4/Ev3KU=',
+  'src/js/app.js': 'sha256-k+sb1TOYWXSHoW8V47yY6l67LqA5Mm35hE7jk08vG1g=',
+  'src/js/constants.js': 'sha256-JxT/0Ti8eUKpGOKKMWqjuvLdMLyXsegDeMIueZ0JKO0=',
+  'src/js/events/keyboard.js': 'sha256-D/vucZqCU/bUB18evkJb3IDBDwtIQC3jyRUbpaWDTjQ=',
+  'src/js/events/mouse.js': 'sha256-ssgE6Hh62Hw8qGQ4ZcJ1PkT0hzc03z18G/Cvmt0EzYE=',
+  'src/js/events/touch.js': 'sha256-BWuEHOFuE1TA//VGDGDjPoJRzDkgan5OL0tVKG6t8nw=',
+  'src/js/models/Highlight.js': 'sha256-FVGnnpRw/L+tRUwDG/5Rgxbbms9QPAzANoleXg3SlOc=',
+  'src/js/models/Note.js': 'sha256-YJmyKLZXN++W7LPwcQar/tIuHRPEVgdtXWbQfwY/Owk=',
+  'src/js/services/backupService.js': 'sha256-7t31+E/dtuKtGIoUZOu+EKwoopFZpTqNiJ8mxOTO34g=',
+  'src/js/services/highlightService.js': 'sha256-bEhMjLgix0TU3bxbJ0n4dLfdG4wR0BNWLzaypIrMTVE=',
+  'src/js/services/noteService.js': 'sha256-PaN1m4AUzm6vg4uPIJOgTN6yjWhJgoAJYsnuambiG4U=',
+  'src/js/services/pdfService.js': 'sha256-NWQSxQsHvmIYVvHnVVi1Mu94mKwshBzSGqxryG7Mwnw=',
+  'src/js/services/pomodoroService.js': 'sha256-mbFvpKNK/JrH4tyIaTuJBucw+yW5JAnas2vPIRXz8NY=',
+  'src/js/services/recentsService.js': 'sha256-B6XE3gn2X4H5znm3BvsCZ4hyyAks3yWEf78jixcg+dI=',
+  'src/js/services/searchService.js': 'sha256-/PCxDeOxjF1EmppQi7fg+cMkFBrp71Wg2ggWpYbovnA=',
+  'src/js/services/ttsService.js': 'sha256-qUA9DxjXDKVeSfzVym7+zqhP1EgQQhN12iB7ry92sAI=',
+  'src/js/services/updateService.js': 'sha256-Vq4kS2DkjVgXz85HVfIh0B1QDzmCmLbJVWExYAcK+Uo=',
+  'src/js/state.js': 'sha256-uwkh26uYnTzxJv0xLIxHSBJoHZcFlrN8aqxodiDQlWE=',
+  'src/js/storage.js': 'sha256-C6JGsa0PAH4GABtV6MU9Bk2so7W0JYz2c8dPGHqiQd8=',
+  'src/js/storage/indexedDB.js': 'sha256-FT5+RALP5EuYy8zziQwlC41P4FaEInYbi2Eaha0YGeU=',
+  'src/js/ui/dialogs.js': 'sha256-7DPs0d9yPtEJpetM7wp/l85GJYMyzGRLKYMoeeglick=',
+  'src/js/ui/dom.js': 'sha256-pWXbTobADqx8ozmWsSfSCPb8z0j1YsFvlXHkzNR0STw=',
+  'src/js/ui/notebookView.js': 'sha256-7hB7DE3J2HVUsHZHqkGwULQTc4HJzbZ+ZCFzmMI+pm4=',
+  'src/js/ui/quickHighlight.js': 'sha256-rAd5jqr99WOdL3AuCHepCGk+MjReRIqO8u35fofRPiQ=',
+  'src/js/ui/recentsView.js': 'sha256-C6ZVRTmlf+F3U96rfj+UqrcehlnXbrZRXw9TvZL7eo4=',
+  'src/js/ui/searchPanel.js': 'sha256-h37eL17wEXQqPHw/6PecPXey+pvX83RwpZze9Ten3Ro=',
+  'src/js/ui/toast.js': 'sha256-av+wxHhO9W6S7WoFzZVPdKhQ7/Y8m+l6psKNQNbaY/0=',
+  'vendor/lucide/lucide.min.js': 'sha256-GyLGwEocabdaQcZMfqmSZX6PYo2r1jJJhP/GHDdhpWo=',
+  'vendor/pdfjs/pdf.min.js': 'sha256-H8KU7v2mAuWRoGwdWvNhyuI3VrWjNPwkIdX5rMzgOOU=',
+  'vendor/pdfjs/pdf.worker.min.js': 'sha256-mXMhMGA81JgPAJopo4qGNztD/7muIsNeyFRA8xHO3fw=',
+};
+// </gerado>
+
+const PREFIX = 'divereader-'; // o domínio do GitHub Pages é dividido com outros projetos
+const CACHE = PREFIX + VERSION;
+
+self.addEventListener('install', (event) => {
+  const install = async () => {
+    const cache = await caches.open(CACHE);
+    await Promise.all(
+      Object.entries(FILES).map(async ([path, integrity]) => {
+        // cache: 'reload' ignora o cache HTTP, que ainda pode ter o arquivo da versão anterior
+        const response = await fetch(path, { cache: 'reload', integrity });
+        if (!response.ok) throw new Error(`${path}: HTTP ${response.status}`);
+        await cache.put(path, response);
+      }),
+    );
+  };
+  event.waitUntil(
+    install().catch(async (err) => {
+      await caches.delete(CACHE);
+      throw err;
+    }),
+  );
+});
+
+self.addEventListener('activate', (event) => {
+  event.waitUntil(
+    caches
+      .keys()
+      .then((names) => Promise.all(names.filter((n) => n.startsWith(PREFIX) && n !== CACHE).map((n) => caches.delete(n)))),
+  );
+});
+
+// A versão nova espera: só assume quando a pessoa aceita ou quando todas as abas fecham
+self.addEventListener('message', (event) => {
+  if (event.data === 'activate') self.skipWaiting();
+});
+
+self.addEventListener('fetch', (event) => {
+  const { request } = event;
+  const { scope } = self.registration;
+  const url = request.url.split(/[?#]/)[0];
+  if (request.method !== 'GET' || !url.startsWith(scope)) return;
+
+  const path = url.slice(scope.length) || 'index.html';
+  if (!Object.hasOwn(FILES, path)) return;
+  event.respondWith(
+    caches
+      .open(CACHE)
+      .then((cache) => cache.match(path, { ignoreVary: true }))
+      .then((cached) => cached || fetch(request)),
+  );
+});

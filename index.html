@@ -9,11 +9,14 @@
     content="DiveReader Pro - O Leitor Definitivo para Estudos e Fichamentos Acadêmicos em PDF" />
   <title>DiveReader Pro | O Leitor Definitivo para Estudos</title>
 
-  <!-- Favicon Temático -->
-  <link rel="icon"
-    href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><text y=%22.9em%22 font-size=%2290%22>🌊</text></svg>" />
+  <!-- Ícones e instalação como aplicativo -->
+  <link rel="icon" href="./icons/icon.svg" type="image/svg+xml" vite-ignore />
+  <link rel="apple-touch-icon" href="./icons/apple-touch-icon.png" vite-ignore />
+  <link rel="manifest" href="./manifest.webmanifest" vite-ignore />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-title" content="DiveReader" />
 
-  <!-- Bibliotecas servidas pelo próprio site (vite-ignore: o build copia vendor/ sem processar) -->
+  <!-- Bibliotecas servidas pelo próprio site (vite-ignore: o build copia sem processar) -->
   <!-- PDF.js 2.16.105 -->
   <script src="./vendor/pdfjs/pdf.min.js" vite-ignore></script>
   <!-- Lucide 0.460.0 (ícones) -->
@@ -123,6 +126,15 @@
         </button>
       </div>
     </header>
+
+    <!-- AVISO DE VERSÃO NOVA -->
+    <div role="status">
+      <div id="update-notice" class="update-notice" hidden>
+        <span>Há uma versão nova do DiveReader.</span>
+        <button type="button" id="btn-update-apply" class="btn-primary">Atualizar</button>
+        <button type="button" id="btn-update-later" class="btn-ghost">Depois</button>
+      </div>
+    </div>
 
     <!-- ESPAÇO DE LEITURA & SIDEBAR -->
     <main class="main-workspace">

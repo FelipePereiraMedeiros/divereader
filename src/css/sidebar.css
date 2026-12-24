@@ -156,6 +156,11 @@
   font-weight: 600;
 }
 
+/* O texto claro do tema noturno não se lê sobre o amarelo */
+.theme-dark .search-match {
+  color: #121217;
+}
+
 .sidebar-tabs {
   display: flex;
   border-bottom: 1px solid var(--border-color);

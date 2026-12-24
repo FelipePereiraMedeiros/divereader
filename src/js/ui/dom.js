@@ -146,6 +146,11 @@ const SELECTOR_MAP = {
   btnPjLast: 'btn-pj-last',
   btnPjToc: 'btn-pj-toc',
 
+  // Aviso de versão nova
+  updateNotice: 'update-notice',
+  btnUpdateApply: 'btn-update-apply',
+  btnUpdateLater: 'btn-update-later',
+
   // Diálogo de Confirmação
   confirmDialog: 'confirm-dialog',
 };

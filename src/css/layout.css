@@ -664,3 +664,20 @@ body.focus-mode .tts-player {
     bottom: 140px;
   }
 }
+
+/* Aviso de versão nova: ocupa uma faixa própria para não cobrir a leitura nem os controles */
+.update-notice {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 4px 12px;
+  padding: 6px 12px;
+  font-size: 13.5px;
+  background: var(--ui-surface);
+  border-bottom: 1px solid var(--border-color);
+}
+
+.update-notice[hidden] {
+  display: none;
+}

@@ -1,0 +1,4 @@
+# O service worker confere o hash de cada arquivo: o conteúdo não pode mudar conforme o sistema
+* text=auto eol=lf
+*.png binary
+vendor/** -text

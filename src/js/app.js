@@ -10,6 +10,7 @@ import { NoteService } from './services/noteService.js';
 import { PomodoroService } from './services/pomodoroService.js';
 import { BackupService } from './services/backupService.js';
 import { RecentsService } from './services/recentsService.js';
+import { UpdateService } from './services/updateService.js';
 import { TtsService, scoreVoice } from './services/ttsService.js';
 import { NotebookView } from './ui/notebookView.js';
 import { SearchPanel } from './ui/searchPanel.js';
@@ -84,7 +85,24 @@ export const App = {
 
     console.log('DiveReader Pro 2.0 inicializado com sucesso.');
 
+    UpdateService.init({
+      onUpdateReady: (apply) => this.showUpdateNotice(apply),
+      onOfflineReady: () => showToast('Pronto: o DiveReader já abre sem internet.', 'check-circle-2', 4000),
+    });
+
     await this.restoreSession();
+  },
+
+  /** A troca de versão recarrega a página, então acontece só quando a pessoa pede */
+  showUpdateNotice(apply) {
+    if (!DOM.updateNotice) return;
+    DOM.updateNotice.hidden = false;
+    DOM.btnUpdateLater.onclick = () => (DOM.updateNotice.hidden = true);
+    DOM.btnUpdateApply.onclick = () => {
+      DOM.btnUpdateApply.disabled = true;
+      NotebookView.flushPendingSynthesis();
+      apply();
+    };
   },
 
   /**

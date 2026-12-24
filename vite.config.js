@@ -1,12 +1,14 @@
-import { cpSync } from 'node:fs';
+import { cpSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { defineConfig } from 'vite';
+import { buildServiceWorker } from './scripts/gerar-sw.mjs';
 
-/** Arquivos que o build leva para dist/ como estão, sem passar pelo empacotador */
+/** Leva para dist/ o que não passa pelo empacotador e gera o service worker do build */
 const copiarEstaticos = () => ({
   name: 'divereader-estaticos',
   apply: 'build',
   writeBundle({ dir }) {
-    cpSync('vendor', `${dir}/vendor`, { recursive: true });
+    ['vendor', 'icons', 'manifest.webmanifest'].forEach((path) => cpSync(path, `${dir}/${path}`, { recursive: true }));
+    writeFileSync(`${dir}/sw.js`, buildServiceWorker(readFileSync('sw.js', 'utf8'), dir, readdirSync(dir)));
   },
 });
 
