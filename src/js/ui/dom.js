@@ -158,6 +158,20 @@ const SELECTOR_MAP = {
   btnUpdateApply: 'btn-update-apply',
   btnUpdateLater: 'btn-update-later',
 
+  // Dados do livro para citação
+  btnBookData: 'btn-book-data',
+  bookDataLabel: 'book-data-label',
+  bookDataDialog: 'book-data-dialog',
+  bookDataForm: 'book-data-form',
+  bookDataSuggested: 'book-data-suggested',
+  bookDataError: 'book-data-error',
+  bookPagesHint: 'book-pages-hint',
+  bookRoman: 'book-roman',
+  bookPreviewCitation: 'book-preview-citation',
+  bookPreviewReference: 'book-preview-reference',
+  btnBookDataClose: 'btn-book-data-close',
+  btnCopyReference: 'btn-copy-reference',
+
   // Aviso de anotações que o navegador não guardou
   notices: 'notices',
   storageNotice: 'storage-notice',

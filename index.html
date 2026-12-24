@@ -220,7 +220,7 @@
             <span>Procurar em todos os livros</span>
           </label>
           <div class="color-filter-chips" id="color-filter-chips" role="group" aria-label="Filtrar por cor">
-            <button class="color-chip active" data-color="all" aria-pressed="true" aria-label="Filtrar: Todas as cores" title="Todas as cores">Todos</button>
+            <button class="color-chip active" data-color="all" aria-pressed="true" title="Todas as cores">Todos</button>
             <button class="color-chip color-yellow" data-color="yellow" aria-pressed="false" aria-label="Filtrar: Amarelo: Conceito" title="🟡 Conceito"></button>
             <button class="color-chip color-green" data-color="green" aria-pressed="false" aria-label="Filtrar: Verde: Exemplo" title="🟢 Exemplo"></button>
             <button class="color-chip color-pink" data-color="pink" aria-pressed="false" aria-label="Filtrar: Rosa: Dúvida" title="🔴 Dúvida"></button>
@@ -228,6 +228,11 @@
             <button class="color-chip color-purple" data-color="purple" aria-pressed="false" aria-label="Filtrar: Roxo: Tese" title="🟣 Tese"></button>
           </div>
         </div>
+
+        <button type="button" id="btn-book-data" class="btn-ghost book-data-btn" title="Autor, título, ano e numeração das páginas, para citar na ABNT">
+          <i data-lucide="quote" style="width: 14px; height: 14px"></i>
+          <span id="book-data-label">Dados do livro</span>
+        </button>
 
         <!-- Resultados da busca em todos os livros (no lugar das abas) -->
         <section id="notebook-library" class="notebook-library" aria-label="Resultados em todos os livros" hidden>
@@ -306,8 +311,8 @@
     <!-- WIDGET POMODORO -->
     <div id="pomodoro-container">
       <!-- Relógio Circular (Cápsula) -->
-      <div id="pomodoro-widget" title="Clique para Iniciar/Pausar o ciclo Pomodoro" role="button" tabindex="0"
-        aria-label="Pomodoro: iniciar ou pausar o ciclo">
+      <div id="pomodoro-widget" title="Clique para Iniciar/Pausar o ciclo Pomodoro" role="button" tabindex="0">
+        <span class="sr-only">Pomodoro, iniciar ou pausar o ciclo:</span>
         <div class="clock-face" id="clock-face">
           <div class="clock-hand" id="clock-hand"></div>
           <div class="clock-center"></div>
@@ -584,6 +589,67 @@
         <ul id="documents-list" class="recents-list" aria-labelledby="documents-recents-title"></ul>
         <p class="documents-hint">Os PDFs ficam guardados neste aparelho. Remover da lista não apaga grifos nem anotações.</p>
       </div>
+    </dialog>
+
+    <!-- DADOS DO LIVRO PARA CITAÇÃO -->
+    <dialog id="book-data-dialog" class="book-data-dialog" aria-labelledby="book-data-title">
+      <form id="book-data-form" class="modal-dialog-content" novalidate>
+        <div class="modal-header">
+          <h3 id="book-data-title">Dados do livro</h3>
+          <button type="button" id="btn-book-data-close" class="btn-ghost btn-icon modal-close" title="Fechar sem salvar (Esc)" aria-label="Fechar sem salvar">
+            <i data-lucide="x" style="width: 18px; height: 18px"></i>
+          </button>
+        </div>
+        <div class="book-data-body">
+          <p id="book-data-suggested" class="book-data-hint" hidden>Sugestão lida do arquivo PDF. Confira com a folha de rosto antes de salvar.</p>
+
+          <div class="field">
+            <label for="book-authors">Autores, um por linha</label>
+            <textarea id="book-authors" name="authors" rows="2" autocomplete="off" spellcheck="false" aria-describedby="book-authors-hint"></textarea>
+            <p id="book-authors-hint" class="book-data-hint">“John Stott” ou “Stott, John”. Em branco, a citação entra pelo título.</p>
+            <label class="notebook-scope"><input type="checkbox" name="institution" /> <span>O autor é uma instituição ou igreja</span></label>
+          </div>
+          <div class="field"><label for="book-title">Título</label><input type="text" id="book-title" name="title" autocomplete="off" /></div>
+          <div class="field"><label for="book-subtitle">Subtítulo</label><input type="text" id="book-subtitle" name="subtitle" autocomplete="off" /></div>
+          <div class="field-row">
+            <div class="field"><label for="book-edition">Edição</label><input type="text" id="book-edition" name="edition" autocomplete="off" /></div>
+            <div class="field"><label for="book-year">Ano</label><input type="text" id="book-year" name="year" autocomplete="off" aria-describedby="book-year-hint" /></div>
+          </div>
+          <p id="book-year-hint" class="book-data-hint">Livro sem data: ponha a provável entre colchetes, como [1998?] ou [19--].</p>
+          <div class="field-row">
+            <div class="field"><label for="book-place">Local (cidade)</label><input type="text" id="book-place" name="place" autocomplete="off" aria-describedby="book-imprint-hint" /></div>
+            <div class="field"><label for="book-publisher">Editora</label><input type="text" id="book-publisher" name="publisher" autocomplete="off" aria-describedby="book-imprint-hint" /></div>
+          </div>
+          <p id="book-imprint-hint" class="book-data-hint">Se o livro não informa, deixe em branco: sai [S. l.] ou [s. n.], como a norma pede.</p>
+
+          <fieldset>
+            <legend>Número impresso nas páginas</legend>
+            <p id="book-pages-hint" class="book-data-hint"></p>
+            <div class="field-row">
+              <div class="field"><label for="book-page-sheet">Na folha do PDF nº</label><input type="text" id="book-page-sheet" name="pageSheet" inputmode="numeric" autocomplete="off" aria-describedby="book-pages-hint book-data-error" /></div>
+              <div class="field"><label for="book-page-number">está impresso o número</label><input type="text" id="book-page-number" name="pageNumber" inputmode="numeric" autocomplete="off" aria-describedby="book-data-error" /></div>
+            </div>
+            <details id="book-roman">
+              <summary>As primeiras páginas têm números romanos</summary>
+              <div class="field-row">
+                <div class="field"><label for="book-roman-sheet">Na folha do PDF nº</label><input type="text" id="book-roman-sheet" name="romanSheet" inputmode="numeric" autocomplete="off" aria-describedby="book-data-error" /></div>
+                <div class="field"><label for="book-roman-number">está impresso, por exemplo, vii</label><input type="text" id="book-roman-number" name="romanNumber" autocomplete="off" autocapitalize="off" spellcheck="false" aria-describedby="book-data-error" /></div>
+              </div>
+            </details>
+          </fieldset>
+          <p id="book-data-error" class="book-data-error" role="alert"></p>
+
+          <div class="book-data-preview" aria-live="polite">
+            <h4>Vai sair assim</h4>
+            <p id="book-preview-citation"></p>
+            <p id="book-preview-reference"></p>
+          </div>
+        </div>
+        <div class="modal-actions book-data-actions">
+          <button type="submit" class="btn-primary">Salvar</button>
+          <button type="button" id="btn-copy-reference">Salvar e copiar referência</button>
+        </div>
+      </form>
     </dialog>
 
     <!-- RESUMO DO BACKUP ANTES DE JUNTAR -->

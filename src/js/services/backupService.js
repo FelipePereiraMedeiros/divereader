@@ -3,6 +3,7 @@
  */
 
 import { Storage } from '../storage.js';
+import { cleanBookData } from './citationService.js';
 import { appState } from '../state.js';
 import { EVENTS } from '../constants.js';
 import { renewDeviceId } from '../models/version.js';
@@ -118,7 +119,11 @@ export const BackupService = {
     const fileKey = appState.get('fileKey');
     if (!fileKey) return;
     appState.set(
-      { highlights: Storage.loadHighlights(fileKey), manualNotes: Storage.loadManualNotes(fileKey) },
+      {
+        highlights: Storage.loadHighlights(fileKey),
+        manualNotes: Storage.loadManualNotes(fileKey),
+        bookData: cleanBookData(Storage.loadBookData(fileKey)),
+      },
       EVENTS.HIGHLIGHTS_UPDATED,
     );
   },

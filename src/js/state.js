@@ -15,6 +15,9 @@ class StateManager {
       isRendering: false,
       highlights: {}, // Object.<number, Highlight[]>
       manualNotes: {}, // Object.<number, string>
+      bookData: {}, // ficha para citação: autores, título, ano, numeração impressa…
+      pageLabels: null, // Array<string|null>: numeração que o próprio PDF informa
+      bookSuggestion: {}, // o que os metadados do PDF sugerem para a ficha
       outline: [], // Array<{ title: string, pageNum: number|null, items: Array }>
       zoomLevel: 1.0,
       zoomMode: ZOOM_MODES.FIT_WIDTH,

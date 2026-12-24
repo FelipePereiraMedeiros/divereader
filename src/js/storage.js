@@ -570,6 +570,8 @@ export const Storage = {
     return [...keys]
       .sort((a, b) => order(a) - order(b) || 0)
       .map((key) => {
+        const { title } = this.loadBookData(key) || {};
+        if (typeof title === 'string' && title) return { key, title };
         const fileName =
           recents.find((e) => e.key === key)?.fileName ||
           this.loadDocPreferences(key)?.fileName ||
@@ -678,6 +680,24 @@ export const Storage = {
     } catch (e) {
       console.error('Erro ao registrar exclusão de grifo:', e);
     }
+  },
+
+  /**
+   * Ficha do livro para citação
+   * @param {string} fileKey
+   * @returns {Object|null}
+   */
+  loadBookData(fileKey) {
+    try {
+      return JSON.parse(this.read(`${fileKey}_dados`));
+    } catch (e) {
+      return null;
+    }
+  },
+
+  /** @param {string} fileKey @param {Object} data */
+  saveBookData(fileKey, data) {
+    if (fileKey) this.writeStudyData(`${fileKey}_dados`, JSON.stringify(data));
   },
 
   /**

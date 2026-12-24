@@ -6,6 +6,7 @@ import { appState } from '../state.js';
 import { Storage } from '../storage.js';
 import { EVENTS } from '../constants.js';
 import { PageSynthesis } from '../models/Note.js';
+import { canCite, cleanBookData, formatCitation, formatReference, pageHeading } from './citationService.js';
 import { nextVersion, noteContent, versionOf } from '../models/version.js';
 
 export const NoteService = {
@@ -47,6 +48,25 @@ export const NoteService = {
     return typeof note === 'string' ? note : (note.content || '');
   },
 
+  /** Citação de um grifo do documento aberto, na ABNT */
+  citation(highlight, pageNum) {
+    const { bookData: data, pageLabels: labels, fileName } = appState.get();
+    return formatCitation(highlight.text, pageNum, { data, labels, fileName });
+  },
+
+  /**
+   * Salva a ficha do livro aberto, usada nas citações e no fichamento
+   * @param {Object} fields
+   */
+  saveBookData(fields) {
+    const fileKey = appState.get('fileKey');
+    const data = cleanBookData(fields);
+    const saved = Storage.loadBookData(fileKey);
+    if (JSON.stringify(cleanBookData(saved)) === JSON.stringify(data)) return;
+    appState.set({ bookData: data });
+    Storage.saveBookData(fileKey, { ...data, updatedAt: new Date().toISOString(), v: nextVersion(saved?.v) });
+  },
+
   /**
    * Compila o fichamento global estruturado de todas as páginas
    * @returns {string} Texto compilado formatado
@@ -63,7 +83,9 @@ export const NoteService = {
     ]);
 
     const pages = Array.from(pageSet).sort((a, b) => a - b);
-    let output = '';
+    const { bookData, pageLabels } = appState.get();
+    const reference = formatReference(bookData);
+    let output = reference ? `Referência: ${reference.text}\n\n` : '';
     let hasContent = false;
 
     for (const p of pages) {
@@ -75,14 +97,14 @@ export const NoteService = {
 
       hasContent = true;
       output += `==============================\n`;
-      output += `📄 PÁGINA ${p}\n`;
+      output += `📄 ${pageHeading(p, bookData, pageLabels).toUpperCase()}\n`;
       output += `==============================\n\n`;
 
       // 1. Grifos da página
       if (pageHighlights.length > 0) {
         output += `📌 Citações Grifadas:\n`;
         pageHighlights.forEach((h, idx) => {
-          output += `  [${idx + 1}] "${h.text}"\n`;
+          output += `  [${idx + 1}] ${canCite(bookData) ? this.citation(h, p).text : `"${h.text}"`}\n`;
           if (h.note && h.note.trim()) {
             output += `      💬 Anotação: ${h.note.trim()}\n`;
           }
@@ -123,9 +145,13 @@ export const NoteService = {
     md += `source: DiveReader\n`;
     md += `export_date: ${new Date().toISOString()}\n`;
     md += `total_annotated_pages: ${pages.length}\n`;
+    const { bookData, pageLabels } = appState.get();
+    const reference = formatReference(bookData);
+    if (reference) md += `reference: "${reference.text.replace(/\\/g, '\\\\').replace(/"/g, '\\"')}"\n`;
     md += `---\n\n`;
 
     md += `# 📖 Fichamento de Leitura: ${fileName}\n\n`;
+    if (reference) md += `**Referência:** ${reference.markdown}\n\n`;
 
     for (const p of pages) {
       const pageHighlights = highlights[p] || [];
@@ -134,13 +160,13 @@ export const NoteService = {
 
       if (pageHighlights.length === 0 && !pageSynthesis) continue;
 
-      md += `## 📄 Página ${p}\n\n`;
+      md += `## 📄 ${pageHeading(p, bookData, pageLabels)}\n\n`;
 
       if (pageHighlights.length > 0) {
         md += `### 📌 Citações & Grifos\n\n`;
         pageHighlights.forEach((h) => {
           const tag = h.color ? ` #${h.color}` : '';
-          md += `> "${h.text}"${tag}\n`;
+          md += `> ${canCite(bookData) ? this.citation(h, p).markdown : `"${h.text}"`}${tag}\n`;
           if (h.note && h.note.trim()) {
             md += `>\n> **Nota:** *${h.note.trim()}*\n`;
           }

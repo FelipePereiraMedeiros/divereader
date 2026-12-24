@@ -7,10 +7,13 @@ import { appState } from '../state.js';
 import { HighlightService } from '../services/highlightService.js';
 import { NoteService } from '../services/noteService.js';
 import { findMatches, foldQuery, foldText, matchRange } from '../services/searchService.js';
+import { pageHeading } from '../services/citationService.js';
 import { LibrarySearchService } from '../services/librarySearchService.js';
 import { renderLibraryResults } from './libraryResults.js';
 import { DialogService } from './dialogs.js';
 import { showToast } from './toast.js';
+import { copyRich } from './clipboard.js';
+import { renderBookDataButton } from './bookDataDialog.js';
 import { DOM, refreshIcons } from './dom.js';
 import { listCachedKeys } from '../storage/indexedDB.js';
 import { EVENTS } from '../constants.js';
@@ -52,6 +55,7 @@ export const NotebookView = {
       if (this.pendingFieldSaves.delete(commit)) save();
     };
     field.oninput = () => {
+      field.closest('.highlight-card, .global-quote-item')?.querySelector('.note-versions')?.remove();
       clearTimeout(timer);
       this.pendingFieldSaves.add(commit);
       timer = setTimeout(commit, delay);
@@ -116,6 +120,12 @@ export const NotebookView = {
       from = end;
     });
     return html + this.escapeHtml(text.slice(from));
+  },
+
+  /** Nota com duas versões não cabe na linha do campo: mostra cada uma inteira embaixo dele */
+  noteVersions(note) {
+    if (!note?.includes(' | Outra versão: ')) return '';
+    return `<p class="note-versions">${this.escapeHtml(note.replaceAll(' | Outra versão: ', '\nOutra versão: '))}</p>`;
   },
 
   /**
@@ -353,6 +363,21 @@ export const NotebookView = {
     }
   },
 
+  /** Copia a citação na ABNT; se a ficha do livro está incompleta, copia o que dá e diz o que falta */
+  async copyCitation(highlight, pageNum) {
+    const { text, html, isLong, missing } = NoteService.citation(highlight, pageNum);
+    if (!(await copyRich({ text, html }))) {
+      showToast('Erro ao copiar citação.', 'alert-circle');
+      return;
+    }
+    if (missing.length) {
+      const list = missing.join(', ').replace(/, ([^,]*)$/, ' e $1');
+      showToast(`Citação copiada, mas falta ${list}. Preencha em “Dados do livro”, no alto do Caderno.`, 'alert-circle', 7000);
+    } else {
+      showToast(isLong ? 'Citação longa copiada: sem aspas e com recuo de 4 cm.' : 'Citação ABNT copiada!', 'copy-check', isLong ? 4500 : 3000);
+    }
+  },
+
   /** Com "todos os livros" marcado, os resultados tomam o lugar das abas */
   async renderLibrary() {
     if (!DOM.notebookLibrary) return;
@@ -454,6 +479,7 @@ export const NotebookView = {
                 data-highlight-id="${this.escapeHtml(h.id)}"
               />
             </div>
+            ${this.noteVersions(h.note)}
             <div class="highlight-actions">
               <button class="btn-abnt" title="Copiar citação formatada ABNT">
                 ${SVG_ICONS.QUOTE} Copiar ABNT
@@ -481,15 +507,7 @@ export const NotebookView = {
           // Evento: Copiar Citação ABNT
           const btnAbnt = card.querySelector('.btn-abnt');
           if (btnAbnt) {
-            btnAbnt.onclick = async () => {
-              const citation = `"${h.text}" (Pág. ${hPageNum})`;
-              try {
-                await navigator.clipboard.writeText(citation);
-                showToast('Citação ABNT copiada!', 'copy-check');
-              } catch (err) {
-                showToast('Erro ao copiar citação.', 'alert-circle');
-              }
-            };
+            btnAbnt.onclick = () => this.copyCitation(h, hPageNum);
           }
 
           // Evento: Ver no PDF (pisca o grifo e fecha a sidebar no mobile para exibição)
@@ -541,6 +559,8 @@ export const NotebookView = {
         });
       }
     }
+
+    renderBookDataButton();
 
     // Atualiza a síntese manual da página
     if (DOM.notepad) {
@@ -714,7 +734,7 @@ export const NotebookView = {
       header.className = 'global-page-header';
       header.innerHTML = `
         <span class="page-tag">
-          ${SVG_ICONS.BOOK} Página ${pageNum}
+          ${SVG_ICONS.BOOK} ${this.escapeHtml(pageHeading(pageNum, appState.get('bookData'), appState.get('pageLabels')))}
         </span>
         <button class="btn-jump-page" title="Ir para a página ${pageNum}">
           ${SVG_ICONS.EXTERNAL_LINK} Ir para página
@@ -765,6 +785,7 @@ export const NotebookView = {
                 data-page-num="${pageNum}"
               />
             </div>
+            ${this.noteVersions(h.note)}
             <div class="global-quote-actions">
               <button class="btn-abnt" title="Copiar citação ABNT">
                 ${SVG_ICONS.QUOTE} Copiar ABNT
@@ -781,15 +802,7 @@ export const NotebookView = {
           // Ação: Copiar ABNT
           const btnAbnt = item.querySelector('.btn-abnt');
           if (btnAbnt) {
-            btnAbnt.onclick = async () => {
-              const citation = `"${h.text}" (Pág. ${pageNum})`;
-              try {
-                await navigator.clipboard.writeText(citation);
-                showToast('Citação ABNT copiada!', 'copy-check');
-              } catch (err) {
-                showToast('Erro ao copiar citação.', 'alert-circle');
-              }
-            };
+            btnAbnt.onclick = () => this.copyCitation(h, pageNum);
           }
 
           // Ação: Editar Nota da Citação em Tempo Real (Silenciosa para preservar foco)

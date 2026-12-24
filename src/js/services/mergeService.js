@@ -15,6 +15,7 @@
  */
 
 import { READING_MODES, STORAGE_PREFIX, THEMES, ZOOM_LIMITS, ZOOM_MODES } from '../constants.js';
+import { cleanBookData } from './citationService.js';
 import { compareVersions, hashText, highlightContent, joinVersions, noteContent, versionOf } from '../models/version.js';
 
 const COLORS = ['yellow', 'green', 'pink', 'blue', 'purple'];
@@ -165,6 +166,14 @@ function mergeHighlight(local, remote) {
   const bothNotes = outcome === 'both' && ![local.note || '', remote.note || ''].includes(item.note);
   return { item: { ...item, id }, outcome: outcome === 'both' && !bothNotes ? 'updated' : outcome };
 }
+
+/** Ficha do livro para citação: mudou nos dois lados, vale a mais recente, completada pela outra */
+const mergeBookData = (local, remote) =>
+  mergeItem(local, remote, {
+    content: (data) => JSON.stringify(cleanBookData(data)),
+    dateOf: (data) => data.updatedAt || '',
+    combine: (first, second) => ({ ...cleanBookData(second), ...cleanBookData(first) }),
+  });
 
 /** Mesmo trecho da página: mesmo texto e marcação no mesmo lugar (ou sem marcação) */
 function isSamePassage(a, b) {
@@ -371,7 +380,7 @@ export function planMerge(payload, { read, docKey, recentsKey, cleanRecents, rea
   const books = [];
   let damaged = 0;
   for (const [fileKey, parts] of documents) {
-    const counts = { highlights: 0, notes: 0, updated: 0, both: 0, removed: 0, restored: 0, keptDeleted: 0, keptEdited: 0, damaged: 0 };
+    const counts = { highlights: 0, notes: 0, updated: 0, both: 0, removed: 0, restored: 0, keptDeleted: 0, keptEdited: 0, bookData: 0, damaged: 0 };
     // Backup da v1 identifica o livro por nome e tamanho; se ele já foi aberto aqui, vai para a
     // chave atual. Se o arquivo traz as duas, a antiga é só a sobra de uma conversão.
     const current = [...recents.values()].find((e) => `${STORAGE_PREFIX}${e.fileName}_${e.fileSize}` === fileKey)?.key;
@@ -398,6 +407,16 @@ export function planMerge(payload, { read, docKey, recentsKey, cleanRecents, rea
       if (Object.keys(merged.deleted).length || read(`${target}_excluidos`) !== null) put(`${target}_excluidos`, merged.deleted);
     }
 
+    const rawBook = has('dados') && parse(fileRead(`${fileKey}_dados`));
+    if (isObject(rawBook)) {
+      const v = cleanVersion(rawBook.v);
+      const remote = { ...cleanBookData(rawBook), updatedAt: cleanDate(rawBook.updatedAt), ...(v && { v }) };
+      const local = JSON.parse(read(`${target}_dados`) || 'null');
+      const { item, outcome } = local ? mergeBookData(local, remote) : { item: remote, outcome: 'updated' };
+      put(`${target}_dados`, item);
+      if (outcome !== 'same') counts.bookData++;
+    }
+
     if (has('page')) {
       const page = parseInt(fileRead(`${fileKey}_page`), 10);
       const isNewer = openedAt(fileRecents, fileKey) > openedAt(localRecents, target);
@@ -415,7 +434,7 @@ export function planMerge(payload, { read, docKey, recentsKey, cleanRecents, rea
 
   const sum = (name) => books.reduce((total, book) => total + book[name], 0);
   const total = Object.fromEntries(
-    ['highlights', 'notes', 'updated', 'both', 'removed', 'restored', 'keptDeleted', 'keptEdited'].map((name) => [name, sum(name)]),
+    ['highlights', 'notes', 'updated', 'both', 'removed', 'restored', 'keptDeleted', 'keptEdited', 'bookData'].map((name) => [name, sum(name)]),
   );
   return {
     writes,
@@ -426,7 +445,7 @@ export function planMerge(payload, { read, docKey, recentsKey, cleanRecents, rea
       damaged,
       books,
       exportedAt: cleanDate(payload?.exportedAt),
-      hasChanges: ['highlights', 'notes', 'updated', 'both', 'removed'].some((name) => total[name] > 0),
+      hasChanges: ['highlights', 'notes', 'updated', 'both', 'removed', 'bookData'].some((name) => total[name] > 0),
     },
   };
 }

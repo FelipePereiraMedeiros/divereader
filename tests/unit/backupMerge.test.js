@@ -300,6 +300,33 @@ describe('Juntar backup: dados de antes da 3.1', () => {
   });
 });
 
+describe('Juntar backup: dados do livro para citação', () => {
+  const ficha = () => {
+    const { v, updatedAt, ...campos } = Storage.loadBookData(LIVRO) || {};
+    return campos;
+  };
+
+  it('entra se não havia, a mais recente vale, e a diferença nos dois lados se completa', () => {
+    NoteService.saveBookData({ authors: 'Stott', title: 'A cruz' });
+    expect(copiarPara('celular')).toMatchObject({ bookData: 1, hasChanges: true });
+    NoteService.saveBookData({ authors: 'John Stott', title: 'A cruz de Cristo' });
+    expect(copiarPara('pc').bookData).toBe(1);
+    expect(ficha()).toEqual({ authors: 'John Stott', title: 'A cruz de Cristo' });
+    NoteService.saveBookData({ ...ficha(), year: '2006' });
+    const doPc = exportar();
+    usar('celular');
+    NoteService.saveBookData({ ...ficha(), publisher: 'Vida' });
+    juntar(doPc);
+    expect(ficha()).toEqual({ authors: 'John Stott', title: 'A cruz de Cristo', year: '2006', publisher: 'Vida' });
+    expect(juntar(doPc).hasChanges).toBe(false);
+  });
+
+  it('campo com tipo errado no arquivo não passa', () => {
+    juntar(antigo({ dados: { title: { a: 1 }, authors: '<b>x</b>', pageSheet: 'x', outro: 'y' } }));
+    expect(ficha()).toEqual({ authors: '<b>x</b>' });
+  });
+});
+
 describe('Juntar backup: operação inteira', () => {
   it('importar o mesmo arquivo duas vezes não muda nada', () => {
     grifar('a', { note: 'x' });

@@ -11,10 +11,12 @@ import { PomodoroService } from './services/pomodoroService.js';
 import { BackupService } from './services/backupService.js';
 import { RecentsService } from './services/recentsService.js';
 import { UpdateService } from './services/updateService.js';
+import { cleanBookData } from './services/citationService.js';
 import { TtsService, scoreVoice } from './services/ttsService.js';
 import { NotebookView } from './ui/notebookView.js';
 import { SearchPanel } from './ui/searchPanel.js';
 import { QuickHighlightTooltip } from './ui/quickHighlight.js';
+import { BookDataDialog } from './ui/bookDataDialog.js';
 import { renderRecents } from './ui/recentsView.js';
 import { confirmBackup, describeImport } from './ui/backupDialog.js';
 import { showToast } from './ui/toast.js';
@@ -71,6 +73,7 @@ export const App = {
       onGoToPage: (pageNum, trackHistory) => this.bringPageIntoView(pageNum, trackHistory),
       onClose: () => DOM.bookContainer?.focus({ preventScroll: true }),
     });
+    BookDataDialog.init();
     this.initReadAloud();
 
     // Listener global para navegação direta de página via eventos
@@ -140,8 +143,8 @@ export const App = {
       if (pending) {
         const isFull = error?.name === 'QuotaExceededError' || error?.name === 'NS_ERROR_DOM_QUOTA_REACHED';
         DOM.storageNoticeText.textContent = `Suas últimas anotações não foram salvas: ${
-          isFull ? 'o espaço deste navegador para elas acabou' : 'o navegador recusou a gravação'
-        }. Elas continuam na tela, mas se perdem se você fechar o app. Exporte um backup agora.`;
+          isFull ? 'acabou o espaço deste navegador' : 'o navegador recusou a gravação'
+        }. Elas se perdem se você fechar o app. Exporte um backup agora.`;
       } else if (!DOM.storageNotice.hidden) {
         showToast('Tudo salvo neste aparelho.', 'check-circle-2');
       }
@@ -732,6 +735,7 @@ export const App = {
       fileKey = await Storage.resolveFileKey(fileName, fileSize, arrayBuffer);
       const pdfDoc = await PdfService.loadDocument(arrayBuffer);
       const outline = await PdfService.getOutline(pdfDoc);
+      const bookInfo = await PdfService.getBookInfo(pdfDoc);
       if (loadToken !== this.loadToken) {
         // Outro arquivo foi escolhido enquanto este abria
         pdfDoc.destroy?.();
@@ -766,6 +770,8 @@ export const App = {
         totalPages: pdfDoc.numPages,
         highlights: Storage.loadHighlights(fileKey),
         manualNotes: Storage.loadManualNotes(fileKey),
+        bookData: cleanBookData(Storage.loadBookData(fileKey)),
+        ...bookInfo,
         pageJumpHistory: null,
         pageJumpHistoryStack: [],
         zoomLevel: typeof savedPrefs?.zoomLevel === 'number' ? savedPrefs.zoomLevel : 1.0,

@@ -14,6 +14,7 @@ function describe(counts) {
     counts.updated && plural(counts.updated, 'anotação atualizada', 'anotações atualizadas'),
     counts.both && plural(counts.both, 'anotação com as duas versões', 'anotações com as duas versões'),
     counts.removed && plural(counts.removed, 'grifo apagado', 'grifos apagados'),
+    counts.bookData && 'dados do livro para citação',
   ].filter(Boolean);
 }
 
@@ -28,6 +29,7 @@ function describeTotals(s) {
     s.restored && `${plural(s.restored, 'grifo apagado aqui volta', 'grifos apagados aqui voltam')}, porque mudou no outro aparelho`,
     s.keptEdited && `${plural(s.keptEdited, 'grifo apagado', 'grifos apagados')} no outro aparelho fica aqui, porque mudou neste`,
     s.keptDeleted && plural(s.keptDeleted, 'grifo que você apagou aqui continua apagado', 'grifos que você apagou aqui continuam apagados'),
+    s.bookData && `Dados para citação de ${plural(s.bookData, 'livro', 'livros')}`,
     s.damaged && `${plural(s.damaged, 'item danificado', 'itens danificados')} no arquivo não entra`,
   ].filter(Boolean);
 }

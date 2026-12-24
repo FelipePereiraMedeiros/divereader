@@ -4,6 +4,7 @@
 
 import { appState } from '../state.js';
 import { EVENTS, ZOOM_MODES } from '../constants.js';
+import { cleanPageLabels, suggestBookData } from './citationService.js';
 
 // Controle interno de tarefas de renderização ativas para cancelamento imediato
 const activeRenderTasks = new Map();
@@ -317,6 +318,24 @@ export const PdfService = {
 
       textLayer.appendChild(span);
     });
+  },
+
+  /**
+   * O que o PDF informa sobre o livro: numeração das páginas e sugestões para a ficha de citação
+   * @param {any} pdfDoc
+   * @returns {Promise<{ pageLabels: Array|null, bookSuggestion: Object }>}
+   */
+  async getBookInfo(pdfDoc) {
+    const [labels, metadata] = await Promise.all(
+      ['getPageLabels', 'getMetadata'].map(async (name) => {
+        try {
+          return await pdfDoc[name]?.();
+        } catch (err) {
+          return null; // metadado danificado não impede a leitura
+        }
+      }),
+    );
+    return { pageLabels: cleanPageLabels(labels), bookSuggestion: suggestBookData(metadata?.info) };
   },
 
   /**

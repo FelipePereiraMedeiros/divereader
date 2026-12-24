@@ -398,3 +398,159 @@ dialog.shortcuts-dialog {
   color: var(--text-muted);
   overflow-wrap: anywhere;
 }
+
+/* ========================================================= */
+/* DADOS DO LIVRO                                            */
+/* ========================================================= */
+
+dialog.book-data-dialog {
+  max-width: 520px;
+}
+
+.book-data-dialog .modal-dialog-content {
+  gap: 12px;
+  max-height: min(90dvh, 760px);
+}
+
+/* Só os campos rolam: título e botões ficam à vista, também com o teclado do celular aberto */
+.book-data-body {
+  min-height: 0;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  margin: 0 -8px;
+  padding: 2px 8px;
+}
+
+.book-data-dialog .field {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.book-data-dialog .field-row {
+  display: flex;
+  align-items: flex-end;
+  gap: 12px;
+}
+
+.book-data-dialog .field > label:not(.notebook-scope),
+.book-data-dialog legend {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text-color);
+}
+
+.book-data-dialog input[type="text"],
+.book-data-dialog textarea {
+  width: 100%;
+  padding: 8px 10px;
+  border: 1px solid var(--text-muted);
+  border-radius: var(--radius-sm);
+  background: var(--ui-bg);
+  color: var(--text-color);
+  font-family: inherit;
+  font-size: 14px;
+  line-height: 1.4;
+  resize: vertical;
+}
+
+.book-data-dialog [aria-invalid="true"] {
+  border-color: var(--danger);
+  outline: 1px solid var(--danger);
+}
+
+.book-data-hint {
+  margin: 0;
+  font-size: 12.5px;
+  line-height: 1.45;
+  color: var(--text-muted);
+}
+
+/* A dica fala do campo logo acima */
+.book-data-body > .field-row + .book-data-hint {
+  margin-top: -6px;
+}
+
+.book-data-dialog fieldset {
+  min-width: 0;
+  margin: 0;
+  padding: 12px 0 0;
+  border: none;
+  border-top: 1px solid var(--border-color);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.book-data-dialog legend {
+  float: left;
+  padding: 0;
+}
+
+.book-data-dialog summary {
+  padding: 4px 0;
+  font-size: 13px;
+  color: var(--primary);
+  cursor: pointer;
+}
+
+.book-data-error {
+  margin: 0;
+  font-size: 13px;
+  color: var(--danger-hover);
+}
+
+.theme-dark .book-data-error {
+  color: #fca5a5;
+}
+
+.book-data-error:empty {
+  display: none;
+}
+
+.book-data-preview {
+  padding: 10px 12px;
+  border-radius: var(--radius-sm);
+  background: var(--ui-surface);
+  color: var(--text-color);
+  font-size: 13.5px;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+
+.book-data-preview h4,
+.book-data-preview p {
+  margin: 0 0 4px;
+}
+
+.book-data-preview h4 {
+  font-size: 12.5px;
+  color: var(--text-muted);
+}
+
+.book-data-actions {
+  flex-direction: row;
+  margin-top: 0;
+}
+
+@media (max-width: 820px) {
+  .book-data-dialog .modal-dialog-content {
+    padding: 16px;
+    max-height: 92dvh;
+  }
+
+  /* 16px evita o zoom automático do iOS ao focar o campo */
+  .book-data-dialog input[type="text"],
+  .book-data-dialog textarea {
+    font-size: 16px;
+  }
+
+  .book-data-actions button {
+    min-height: 44px;
+    white-space: normal;
+  }
+}
