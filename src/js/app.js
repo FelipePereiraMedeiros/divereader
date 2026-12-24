@@ -854,8 +854,10 @@ export const App = {
   /**
    * Renderiza as páginas ativas no leitor (Normalizando Páginas Esquerda/Direita ou Modo Contínuo)
    * @param {number} num
+   * @param {'start'|'end'|null} [scrollTo] no modo páginas, onde a página abre. Sem isso, uma nova
+   *   abre no topo e a que já está na tela fica no mesmo ponto (zoom, janela redimensionada).
    */
-  async renderPages(num) {
+  async renderPages(num, scrollTo = null) {
     const pdfDoc = appState.get('pdfDoc');
     if (!pdfDoc) return;
 
@@ -889,7 +891,7 @@ export const App = {
       if (isContinuous) {
         await this.renderContinuousMode(targetPage, currentToken);
       } else {
-        await this.renderPagedMode(leftPageNum, targetPage, totalPages, singlePage, currentToken);
+        await this.renderPagedMode(leftPageNum, targetPage, totalPages, singlePage, currentToken, scrollTo);
       }
     } catch (err) {
       console.error('Erro na renderização das páginas:', err);
@@ -903,7 +905,7 @@ export const App = {
   /**
    * Renderização em modo paginado (Página única ou Livro aberto de duas páginas)
    */
-  async renderPagedMode(leftPageNum, targetPage, totalPages, singlePage, currentToken) {
+  async renderPagedMode(leftPageNum, targetPage, totalPages, singlePage, currentToken, scrollTo = null) {
     PdfService.cancelAllPendingRenders();
     this.continuousTarget = null;
     this.continuousZoomLevel = null;
@@ -971,10 +973,12 @@ export const App = {
 
     // Troca atômica de conteúdo sem flash/piscada de tela branca
     if (DOM.pdfViewer) {
+      const place = scrollTo ? null : this.readingPlace(wrappers);
       const previous = [...DOM.pdfViewer.querySelectorAll('.page-wrapper[data-rendered="true"]')];
       DOM.pdfViewer.classList.remove('mode-continuous');
       DOM.pdfViewer.replaceChildren(...wrappers);
       previous.forEach((wrapper) => PdfService.releasePageWrapper(wrapper));
+      this.scrollPagedMode(place || scrollTo || 'start', wrappers);
     }
 
     this.updatePageProgressUI(indicatorText, singlePage ? targetPage : Math.min(totalPages, leftPageNum + 1), totalPages);
@@ -988,6 +992,43 @@ export const App = {
 
     // Pré-carregamento em background da próxima página para transição imediata
     this.schedulePrefetch(leftPageNum + (singlePage ? 1 : 2), totalPages);
+  },
+
+  /**
+   * Ponto da leitura, se alguma das páginas a mostrar já está na tela
+   * @param {HTMLElement[]} nextWrappers
+   * @returns {{ page: string, offset: number }|null} offset: fração da página acima da tela
+   */
+  readingPlace(nextWrappers) {
+    const top = DOM.bookContainer?.getBoundingClientRect().top || 0;
+    const shown = nextWrappers
+      .map(({ dataset }) => DOM.pdfViewer.querySelector(`.page-wrapper[data-page="${dataset.page}"]`))
+      .find((wrapper) => wrapper?.getBoundingClientRect().bottom > top);
+    if (!shown) return null;
+    const rect = shown.getBoundingClientRect();
+    return { page: shown.dataset.page, offset: Math.max(0, (top - rect.top) / (rect.height || 1)) };
+  },
+
+  /**
+   * Avançar ou ir a uma página abre no topo. Voltar uma página abre no fim dela: é ali que está o
+   * texto imediatamente anterior ao que se lia, como ao rolar para trás.
+   * @param {'start'|'end'|{ page: string, offset: number }} place
+   * @param {HTMLElement[]} wrappers
+   */
+  scrollPagedMode(place, wrappers) {
+    const container = DOM.bookContainer;
+    if (!container) return;
+    // Com zoom, a coluna em que a pessoa deixou a página única continua valendo na seguinte
+    let left = container.scrollLeft;
+    let top = 0;
+    if (place === 'end') top = container.scrollHeight;
+    if (typeof place === 'string' && wrappers.length > 1) left = place === 'end' ? container.scrollWidth : 0;
+    if (place.offset) {
+      const rect = wrappers.find((wrapper) => wrapper.dataset.page === place.page).getBoundingClientRect();
+      top = container.scrollTop + rect.top - container.getBoundingClientRect().top + rect.height * place.offset;
+    }
+    // O contêiner tem rolagem suave, que aqui passearia pela página
+    container.scrollTo?.({ left, top, behavior: 'instant' });
   },
 
   /**
@@ -1377,11 +1418,11 @@ export const App = {
         DOM.pdfViewer?.classList.remove('flipping');
         appState.set({ isRendering: false });
         const nextPage = Math.max(1, currentPage - (single ? 1 : 2));
-        this.renderPages(nextPage);
+        this.renderPages(nextPage, 'end');
       }, 350);
     } else {
       const nextPage = Math.max(1, currentPage - (single ? 1 : 2));
-      this.renderPages(nextPage);
+      this.renderPages(nextPage, 'end');
     }
   },
 
@@ -1438,10 +1479,7 @@ export const App = {
       }
 
       // No modo paginado (duas páginas ou página única), se o novo zoom for 1.0 ou menor, centraliza
-      if (!isContinuous && newZoom <= 1.0) {
-        targetScrollLeft = 0;
-        targetScrollTop = 0;
-      }
+      if (!isContinuous && newZoom <= 1.0) targetScrollLeft = 0;
 
       hasTargetScroll = true;
     }
@@ -1805,7 +1843,9 @@ export const App = {
     this.closePageJumpDialog();
 
     // renderPages normaliza a página esquerda no modo livro aberto (duas páginas)
-    return this.renderPages(page);
+    // Pedir a página que já está na tela (Home, sumário) leva ao topo dela
+    const isShown = DOM.pdfViewer?.querySelector(`.page-wrapper[data-page="${page}"]`);
+    return isShown ? this.renderPages(page, 'start') : this.renderPages(page);
   },
 
   /** Guarda a página para o "Voltar à pág." do salto de páginas */
