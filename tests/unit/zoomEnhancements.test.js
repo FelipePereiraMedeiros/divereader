@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeEach, vi } from 'vitest';
+import { describe, it, expect, beforeEach } from 'vitest';
 import { appState } from '../../src/js/state.js';
 import { App } from '../../src/js/app.js';
 import { PdfService } from '../../src/js/services/pdfService.js';
@@ -69,17 +69,24 @@ describe('Zoom Enhancements (Fit Width, Fit Page, Focal Point)', () => {
     expect(scaleFitPage).toBeCloseTo(0.82, 1);
   });
 
-  it('deve alternar entre modos FIT_WIDTH e FIT_PAGE através de toggleZoomMode', () => {
-    const renderSpy = vi.spyOn(App, 'renderPages').mockResolvedValue(undefined);
-
-    expect(appState.get('zoomMode')).toBe(ZOOM_MODES.FIT_WIDTH);
-
-    App.toggleZoomMode();
+  it('deve alternar entre os ajustes à largura e à página inteira, voltando ao zoom do ajuste', () => {
+    appState.set({ zoomLevel: 1.5 });
+    App.setZoomMode(ZOOM_MODES.FIT_PAGE);
     expect(appState.get('zoomMode')).toBe(ZOOM_MODES.FIT_PAGE);
-    expect(renderSpy).toHaveBeenCalled();
+    expect(appState.get('zoomLevel')).toBe(1);
+    expect(DOM.hudZoomText.textContent).toBe('Pág. Int.');
 
-    App.toggleZoomMode();
+    App.setZoomMode(ZOOM_MODES.FIT_WIDTH);
     expect(appState.get('zoomMode')).toBe(ZOOM_MODES.FIT_WIDTH);
+    expect(DOM.hudZoomText.textContent).toBe('Largura');
+  });
+
+  it('página declarada em pixels (2480 pt de largura) cabe na largura do celular', () => {
+    const { innerWidth } = window;
+    window.innerWidth = 360;
+    const scale = PdfService.getScale({ width: 2480, height: 3508 }, true, { clientWidth: 360, clientHeight: 640 }, 1, ZOOM_MODES.FIT_WIDTH);
+    window.innerWidth = innerWidth;
+    expect(2480 * scale).toBeLessThanOrEqual(360);
   });
 
   it('deve atualizar os labels de UI do Zoom (Top Bar e HUD) corretamente', () => {

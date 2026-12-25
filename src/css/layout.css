@@ -198,9 +198,10 @@ input[type="file"] {
   flex-direction: column;
   justify-content: flex-start;
   align-items: stretch;
-  flex-grow: 1;
+  /* Base zero: partindo da largura do conteúdo, o zoom mudava a largura da área de leitura */
+  flex: 1 1 0;
+  min-width: 0;
   height: 100%;
-  padding: 16px;
   box-sizing: border-box;
   overflow-y: auto;
   overflow-x: auto;
@@ -210,6 +211,8 @@ input[type="file"] {
   scroll-behavior: smooth;
   outline: none;
   touch-action: pan-x pan-y;
+  overscroll-behavior: contain;
+  overflow-anchor: none; /* a rolagem é acertada pelo próprio zoom */
   -webkit-overflow-scrolling: touch;
 }
 

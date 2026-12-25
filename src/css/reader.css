@@ -37,17 +37,31 @@
   overflow: hidden;
 }
 
-#pdf-viewer {
-  display: flex;
-  justify-content: safe center;
-  align-items: flex-start;
-  gap: 16px;
-  margin: 0 auto;
-  transition: transform var(--transition-normal);
-  perspective: none;
-  min-height: 100%;
+/* Área rolável: as margens fixas ficam aqui, e dentro dela só há o que escala com o zoom */
+#page-stage {
   width: max-content;
   min-width: 100%;
+  padding: 16px;
+  flex-shrink: 0;
+}
+
+/*
+ * Conteúdo que escala. Tudo o que tem medida aqui multiplica por --zoom, espaços incluídos: assim
+ * mudar o zoom equivale a ampliar a camada inteira, e a pinça (que só a transforma) termina
+ * exatamente onde o layout começa. Ver src/js/ui/zoomView.js.
+ */
+#pdf-viewer {
+  --zoom: 1;
+  display: flex;
+  align-items: flex-start;
+  gap: calc(16px * var(--zoom));
+  width: max-content;
+  margin: 0 auto;
+  transform-origin: 0 0;
+}
+
+#pdf-viewer.is-zooming {
+  will-change: transform;
 }
 
 #pdf-viewer.flipping,
@@ -56,36 +70,12 @@
   perspective: 2000px;
 }
 
-body.zoomed-mode #pdf-viewer {
-  margin: 0 auto;
-  margin-top: 0;
-  padding: 0;
-  align-items: flex-start;
-  perspective: none;
-}
-
 /* Modo de Rolagem Contínua Vertical (Scroll Suave) */
 #pdf-viewer.mode-continuous {
-  display: flex;
   flex-direction: column;
   align-items: center;
-  justify-content: flex-start;
-  gap: 24px;
-  width: max-content;
-  min-width: 100%;
-  min-height: auto;
-  margin: 0 auto;
-  padding: 16px 0 80px 0;
-}
-
-#pdf-viewer.mode-continuous .page-wrapper {
-  margin: 0 auto;
-}
-
-body.zoomed-mode #pdf-viewer.mode-continuous {
-  align-items: center;
-  margin: 0;
-  margin-inline: max(0px, auto);
+  gap: calc(24px * var(--zoom));
+  padding: calc(16px * var(--zoom)) 0 calc(80px * var(--zoom));
 }
 
 .page-wrapper.page-placeholder {
@@ -103,15 +93,15 @@ body.zoomed-mode #pdf-viewer.mode-continuous {
   opacity: 0.6;
 }
 
-/* Page Wrapper */
+/* Page Wrapper: --page-w e --page-h são as medidas com zoom 1 */
 .page-wrapper {
   position: relative;
+  width: calc(var(--page-w) * var(--zoom) * 1px);
+  height: calc(var(--page-h) * var(--zoom) * 1px);
   background: var(--page-bg);
   box-shadow: var(--page-shadow);
   border-radius: var(--radius-xs);
   overflow: hidden;
-  backface-visibility: hidden;
-  transform-style: preserve-3d;
   transition: box-shadow var(--transition-normal);
   /* Cria um novo contexto de empilhamento e isola o mix-blend-mode dentro da página */
   isolation: isolate;
@@ -120,47 +110,43 @@ body.zoomed-mode #pdf-viewer.mode-continuous {
   flex-grow: 0;
 }
 
-.page-wrapper canvas {
-  display: block;
-  width: 100%;
-  height: 100%;
-  image-rendering: -webkit-optimize-contrast;
-  image-rendering: crisp-edges;
-  transform: translateZ(0); /* Força camada própria no compositor gráfico */
+#pdf-viewer.flipping .page-wrapper {
   backface-visibility: hidden;
-  text-rendering: optimizeLegibility;
-  transition: filter var(--transition-normal), opacity var(--transition-normal);
+  transform-style: preserve-3d;
+}
+
+/* Imagem da página: inteira e, em zoom alto, a região visível em alta por cima. O filtro do tema
+   vale para o conjunto, senão o "multiply" do sépia somaria as duas */
+.canvas-layer {
+  position: absolute;
+  inset: 0;
+  transition: filter var(--transition-normal);
   filter: contrast(102%) brightness(99%);
 }
 
-/* Light Theme PDF Canvas Filter */
-.theme-light .page-wrapper canvas {
-  filter: contrast(102%) brightness(99%);
-  mix-blend-mode: normal;
-  opacity: 1;
+.canvas-layer canvas {
+  position: absolute;
+  display: block;
 }
 
 /* Dark Theme PDF Canvas Inversion Filter (Alto Contraste e Antirreflexo) */
-.theme-dark .page-wrapper canvas {
+.theme-dark .canvas-layer {
   filter: invert(93%) hue-rotate(180deg) contrast(110%) brightness(96%);
-  mix-blend-mode: normal;
-  opacity: 1;
 }
 
 /* Sepia Theme PDF Canvas (Papel Acolhedor e Tinta Nítida) */
-.theme-sepia .page-wrapper canvas {
+.theme-sepia .canvas-layer {
   filter: contrast(104%) brightness(98%);
   mix-blend-mode: multiply;
-  opacity: 1;
 }
 
-/* Text Layer (PDF.js Selectable text) */
+/* Text Layer (PDF.js Selectable text): montada uma vez, com --text-w de largura, e escalada junto */
 .textLayer {
   position: absolute;
   left: 0;
   top: 0;
-  right: 0;
-  bottom: 0;
+  transform-origin: 0 0;
+  transform: scale(calc(var(--page-w) * var(--zoom) / var(--text-w)));
   overflow: hidden;
   opacity: 1;
   line-height: 1;

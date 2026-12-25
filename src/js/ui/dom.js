@@ -136,6 +136,9 @@ const SELECTOR_MAP = {
   hudZoomText: 'hud-zoom-text',
   hudBtnZoomIn: 'hud-btn-zoom-in',
   hudBtnFit: 'hud-btn-fit',
+  zoomMenu: 'zoom-menu',
+  zoomForm: 'zoom-form',
+  zoomInput: 'zoom-input',
 
   // Salto de Página (Page Jump Bottom Sheet)
   pageJumpDialog: 'page-jump-dialog',

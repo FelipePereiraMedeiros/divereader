@@ -6,8 +6,18 @@ import { appState } from '../state.js';
 import { EVENTS, ZOOM_MODES } from '../constants.js';
 import { cleanPageLabels, suggestBookData } from './citationService.js';
 
-// Controle interno de tarefas de renderização ativas para cancelamento imediato
-const activeRenderTasks = new Map();
+/**
+ * O que cada página montada guarda, fora do DOM:
+ * { pageNum, page, width, height, base: { canvas, scale }, detail: { canvas, scale, region } }
+ * `width` e `height` são da página do PDF em escala 1; `scale` é em pontos do canvas por ponto do PDF.
+ */
+const views = new WeakMap();
+
+/** Desenhos em andamento, para cancelar todos ao trocar de página ou de documento */
+const activeDrawings = new Set();
+
+/** Tamanho de cada página em escala 1, por documento: evita voltar ao worker a cada mudança de layout */
+const pageSizes = new WeakMap();
 
 export const PdfService = {
   /**
@@ -70,11 +80,11 @@ export const PdfService = {
         // Enquadra a página inteira na tela útil (ótimo para mangás, quadrinhos e diagramas)
         const mobileTargetHeight = containerHeight - 16;
         const scaleY = mobileTargetHeight / viewport.height;
-        return Math.max(0.2, Math.min(scaleX, scaleY) * zoomLevel);
+        return Math.min(scaleX, scaleY) * zoomLevel;
       }
 
       // FIT_WIDTH padrão: aproveita toda a largura para texto nítido e legível
-      return Math.max(0.2, scaleX * zoomLevel);
+      return scaleX * zoomLevel;
     }
 
     const widthTarget = forceSingle
@@ -87,88 +97,126 @@ export const PdfService = {
 
     if (effectiveMode === ZOOM_MODES.FIT_WIDTH) {
       // Ajuste à largura confortável: texto com boa leitura contínua
-      return Math.max(0.2, scaleX * zoomLevel);
+      return scaleX * zoomLevel;
     }
 
     // FIT_PAGE ou padrão: enquadra a página inteira no campo de visão
     const baseScale = Math.min(scaleX, scaleY) * 0.98;
-    return Math.max(0.2, baseScale * zoomLevel);
+    return baseScale * zoomLevel;
   },
 
   /**
-   * Renderiza a página no elemento canvas com suporte a cancelamento de tarefas anteriores
-   * e aceleração de rasterização com alpha: false
+   * Desenha uma página, ou parte dela, num canvas novo. Quem chama decide quando ele entra na tela:
+   * até lá a imagem anterior continua visível, sem clarão.
    * @param {any} page Instância da página do PDF.js
-   * @param {Object} viewport
-   * @param {HTMLCanvasElement} canvas
-   * @param {number} pageNum
+   * @param {number} scale pontos do canvas por ponto do PDF
+   * @param {{ x: number, y: number, width: number, height: number }} [region] em pontos do canvas
+   * @returns {{ promise: Promise<HTMLCanvasElement|null>, cancel: Function }} null se foi cancelado
    */
-  async renderCanvas(page, viewport, canvas, pageNum) {
-    // Cancela renderização pendente da mesma página se o utilizador redimensionar/navegar rapidamente
-    if (activeRenderTasks.has(pageNum)) {
-      try {
-        const prevTask = activeRenderTasks.get(pageNum);
-        if (prevTask && typeof prevTask.cancel === 'function') {
-          prevTask.cancel();
-        }
-      } catch (e) {
-        // Ignora falhas de cancelamento de tarefas já finalizadas
-      }
-      activeRenderTasks.delete(pageNum);
-    }
-
-    const dpr = typeof window !== 'undefined' ? (window.devicePixelRatio || 1) : 1;
-    let renderScale = Math.min(Math.max(dpr, 1), 2.0);
-
-    // Limite de segurança de memória para o canvas (evita tela branca/crash em iOS/Safari e alto zoom)
-    const MAX_CANVAS_PIXELS = 16 * 1024 * 1024;
-    const estimatedPixels = viewport.width * renderScale * viewport.height * renderScale;
-    if (estimatedPixels > MAX_CANVAS_PIXELS) {
-      const downscaleFactor = Math.sqrt(MAX_CANVAS_PIXELS / estimatedPixels);
-      renderScale = Math.max(1.0, renderScale * downscaleFactor);
-    }
-
-    canvas.width = Math.floor(viewport.width * renderScale);
-    canvas.height = Math.floor(viewport.height * renderScale);
-    canvas.style.width = `${viewport.width}px`;
-    canvas.style.height = `${viewport.height}px`;
-
-    const canvasContext = canvas.getContext('2d', { alpha: false });
-    const transform = renderScale !== 1 ? [renderScale, 0, 0, renderScale, 0, 0] : null;
-
-    const renderTask = page.render({
-      canvasContext,
-      viewport,
-      transform,
+  drawPage(page, scale, region = null) {
+    const size = page.getViewport({ scale });
+    const { x, y, width, height } = region || { x: 0, y: 0, width: this.wholePixels(size.width), height: this.wholePixels(size.height) };
+    const canvas = document.createElement('canvas');
+    canvas.width = Math.max(1, width);
+    canvas.height = Math.max(1, height);
+    const task = page.render({
+      canvasContext: canvas.getContext('2d', { alpha: false }),
+      viewport: x || y ? page.getViewport({ scale, offsetX: -x, offsetY: -y }) : size,
     });
+    const drawing = { cancel: () => task.cancel?.() };
+    activeDrawings.add(drawing);
+    drawing.promise = task.promise
+      .then(() => canvas)
+      .catch((error) => {
+        canvas.width = canvas.height = 0;
+        if (error?.name !== 'RenderingCancelledException') throw error;
+        return null;
+      })
+      .finally(() => activeDrawings.delete(drawing));
+    return drawing;
+  },
 
-    activeRenderTasks.set(pageNum, renderTask);
+  /**
+   * Arredonda para cima até um número de pontos do canvas que dá pixels inteiros no CSS. Com três
+   * pontos por pixel, 1592 seriam 530,67 px, que o navegador não representa exatamente.
+   */
+  wholePixels(points) {
+    const ratio = window.devicePixelRatio || 1;
+    const step = Number.isInteger(ratio) ? ratio : 1;
+    return Math.ceil(points / step - 1e-6) * step;
+  },
 
-    try {
-      await renderTask.promise;
-    } catch (error) {
-      if (error?.name !== 'RenderingCancelledException') {
-        throw error;
-      }
-    } finally {
-      if (activeRenderTasks.get(pageNum) === renderTask) {
-        activeRenderTasks.delete(pageNum);
-      }
-    }
+  /** Dados da página montada num wrapper */
+  viewOf(wrapper) {
+    return views.get(wrapper);
+  },
+
+  /**
+   * Coloca um canvas pronto na página, no lugar do anterior do mesmo tipo. As medidas são múltiplos
+   * da largura da página, então ele acompanha qualquer zoom até ser trocado por um mais nítido.
+   *
+   * No zoom em que foi desenhado, cada ponto do canvas precisa cair num ponto da tela: um centésimo
+   * a menos e o navegador arredonda o tamanho para baixo e borra a página toda. Daí a sobra.
+   * @param {HTMLElement} wrapper
+   * @param {'base'|'detail'} kind a página inteira ou só a região visível, por cima dela
+   * @param {{ canvas: HTMLCanvasElement, scale: number, region?: Object }} image
+   */
+  placeCanvas(wrapper, kind, { canvas, scale, region = null }) {
+    const view = views.get(wrapper);
+    const measure = (pixels) => `calc(var(--page-w) * var(--zoom) * ${pixels ? (pixels + 0.01) / (view.width * scale) : 0}px)`;
+    canvas.className = `page-canvas-${kind}`;
+    canvas.style.width = measure(canvas.width);
+    canvas.style.height = measure(canvas.height);
+    canvas.style.left = measure(region?.x || 0);
+    canvas.style.top = measure(region?.y || 0);
+    const previous = view[kind];
+    view[kind] = { canvas, scale, region };
+    const layer = wrapper.querySelector('.canvas-layer');
+    if (previous) previous.canvas.replaceWith(canvas);
+    else if (kind === 'base') layer.prepend(canvas);
+    else layer.append(canvas);
+    this.freeCanvas(previous);
+  },
+
+  /** Zerar o canvas libera a memória na hora, sem esperar o coletor de lixo (Safari/iOS) */
+  freeCanvas(image) {
+    if (!image) return;
+    image.canvas.remove();
+    image.canvas.width = 0;
+    image.canvas.height = 0;
+  },
+
+  removeDetail(wrapper) {
+    const view = views.get(wrapper);
+    this.freeCanvas(view?.detail);
+    if (view) view.detail = null;
+  },
+
+  /**
+   * Maior escala em que a página inteira cabe num canvas. O Safari do iPhone recusa telas acima de
+   * 16 megapixels e limita a soma delas; o visualizador do PDF.js usa 5 em aparelhos móveis.
+   */
+  maxPageScale({ width, height }) {
+    return Math.min(Math.sqrt(this.maxCanvasPixels() / (width * height)), 16000 / Math.max(width, height));
+  },
+
+  maxCanvasPixels() {
+    const isMobile = window.innerWidth <= 820 || window.matchMedia?.('(pointer: coarse)').matches;
+    return isMobile ? 5 * 1024 * 1024 : 16 * 1024 * 1024;
+  },
+
+  /** Pontos do canvas por ponto do PDF para a página ficar na densidade da tela */
+  sharpScale(wrapper) {
+    const view = views.get(wrapper);
+    return view.fit * (appState.get('zoomLevel') || 1) * (window.devicePixelRatio || 1);
   },
 
   /**
    * Cancela todas as tarefas de renderização pendentes (ao trocar de documento ou redimensionar)
    */
   cancelAllPendingRenders() {
-    for (const [pageNum, task] of activeRenderTasks.entries()) {
-      try {
-        if (task && typeof task.cancel === 'function') {
-          task.cancel();
-        }
-      } catch (e) {}
-    }
-    activeRenderTasks.clear();
+    activeDrawings.forEach((drawing) => drawing.cancel());
+    activeDrawings.clear();
   },
 
   /**
@@ -178,8 +226,9 @@ export const PdfService = {
    */
   releasePageWrapper(wrapper) {
     const pageNum = parseInt(wrapper.dataset.page, 10);
-    activeRenderTasks.get(pageNum)?.cancel?.();
-    // Zerar o canvas libera a memória na hora, sem esperar o coletor de lixo (Safari/iOS)
+    const view = views.get(wrapper);
+    view?.drawing?.cancel();
+    if (view) view.base = view.detail = null;
     wrapper.querySelectorAll('canvas').forEach((canvas) => {
       canvas.width = 0;
       canvas.height = 0;
@@ -194,86 +243,111 @@ export const PdfService = {
       .catch(() => {});
   },
 
+  /** Tamanho da página em escala 1, pedido ao worker só na primeira vez */
+  async getPageSize(pdfDoc, pageNum) {
+    if (!pageSizes.has(pdfDoc)) pageSizes.set(pdfDoc, new Map());
+    const sizes = pageSizes.get(pdfDoc);
+    if (!sizes.has(pageNum)) {
+      const { width, height } = (await pdfDoc.getPage(pageNum)).getViewport({ scale: 1 });
+      sizes.set(pageNum, { width, height });
+    }
+    return sizes.get(pageNum);
+  },
+
+  /**
+   * Ajusta o tamanho da página à área de leitura. O wrapper guarda a medida em zoom 1 e o CSS
+   * multiplica por --zoom: mudar o zoom é trocar um número, com 6 ou 600 páginas.
+   * @param {HTMLElement} wrapper
+   * @param {boolean} forceSingle
+   * @param {HTMLElement} container
+   */
+  fitPage(wrapper, forceSingle, container) {
+    const view = views.get(wrapper);
+    if (!view) return;
+    view.fit = this.getScale(view, forceSingle, container, 1);
+    wrapper.style.setProperty('--page-w', String(view.width * view.fit));
+    wrapper.style.setProperty('--page-h', String(view.height * view.fit));
+  },
+
   /**
    * Constrói placeholder com dimensões exatas da página para layout rápido e scroll virtualizado
    * @param {number} pageNum
    * @param {boolean} forceSingle
    * @param {HTMLElement} container
-   * @returns {Promise<{ wrapper: HTMLElement, page: any, viewport: any }>}
+   * @returns {Promise<HTMLElement>}
    */
   async buildPageWrapperPlaceholder(pageNum, forceSingle, container) {
     const pdfDoc = appState.get('pdfDoc');
     if (!pdfDoc) throw new Error('Nenhum documento PDF aberto.');
-
-    const page = await pdfDoc.getPage(pageNum);
-    const zoomLevel = appState.get('zoomLevel');
-    const scale = this.getScale(page.getViewport({ scale: 1 }), forceSingle, container, zoomLevel);
-    const viewport = page.getViewport({ scale });
-
+    const { width, height } = await this.getPageSize(pdfDoc, pageNum);
     const wrapper = document.createElement('div');
     wrapper.className = 'page-wrapper page-placeholder';
-    wrapper.style.width = `${viewport.width}px`;
-    wrapper.style.height = `${viewport.height}px`;
     wrapper.dataset.page = String(pageNum);
-
-    return { wrapper, page, viewport };
+    views.set(wrapper, { pageNum, width, height, base: null, detail: null });
+    this.fitPage(wrapper, forceSingle, container);
+    return wrapper;
   },
 
   /**
-   * Preenche o wrapper DOM com Canvas, TextLayer e Grifos
+   * Preenche o wrapper DOM com Canvas, TextLayer e Grifos. Só entra no DOM quando a imagem está
+   * pronta; até lá fica o aviso de carregamento.
    * @param {HTMLElement} wrapper
-   * @param {any} page
-   * @param {any} viewport
-   * @param {number} pageNum
    * @param {Function} [onDrawHighlights]
+   * @param {number} [scale] pontos do canvas por ponto do PDF; sem isso, a densidade da tela
+   * @returns {Promise<boolean>} false se foi cancelado
    */
-  async populatePageWrapper(wrapper, page, viewport, pageNum, onDrawHighlights) {
-    if (wrapper.dataset.rendered === 'true') return;
-    wrapper.dataset.rendered = 'true';
-    wrapper.classList.remove('page-placeholder');
+  async populatePageWrapper(wrapper, onDrawHighlights, scale = null) {
+    const view = views.get(wrapper);
+    const { pageNum } = view;
+    const pdfDoc = appState.get('pdfDoc');
+    view.page = await pdfDoc.getPage(pageNum);
+    const baseScale = scale || Math.min(this.sharpScale(wrapper), this.maxPageScale(view));
+    view.drawing = this.drawPage(view.page, baseScale);
+    const canvas = await view.drawing.promise;
+    if (!canvas || appState.get('pdfDoc') !== pdfDoc) return false;
 
-    // 1. Camada Canvas (Visual do PDF em Alta Resolução / Subpixel Sharpness)
-    const canvas = document.createElement('canvas');
-    wrapper.appendChild(canvas);
+    // 1. Imagem da página. O filtro do tema fica na camada, que pode ter dois canvas sobrepostos
+    const canvasLayer = document.createElement('div');
+    canvasLayer.className = 'canvas-layer';
 
     // 2. Camada de Grifos (Marca-texto amarelo)
     const highlightLayer = document.createElement('div');
     highlightLayer.className = 'highlight-layer';
-    wrapper.appendChild(highlightLayer);
 
     // 3. Camada de Texto Nível PDF.js (Invisível, selecionável)
     const textLayer = document.createElement('div');
     textLayer.className = 'textLayer';
+
+    wrapper.prepend(canvasLayer, highlightLayer, textLayer);
+    this.placeCanvas(wrapper, 'base', { canvas, scale: baseScale });
+    wrapper.dataset.rendered = 'true';
+    wrapper.classList.remove('page-placeholder');
+    onDrawHighlights?.(pageNum, highlightLayer);
+
+    await this.fillTextLayer(textLayer, view);
+    appState.emit(EVENTS.PAGE_RENDERED, { pageNum, wrapper });
+    return true;
+  },
+
+  /**
+   * Monta o texto selecionável uma vez só, no tamanho atual. Daí em diante o CSS o escala junto com
+   * a página: a seleção sobrevive ao zoom e nada é refeito.
+   */
+  async fillTextLayer(textLayer, { page, fit }) {
+    const viewport = page.getViewport({ scale: fit * (appState.get('zoomLevel') || 1) });
     textLayer.style.width = `${viewport.width}px`;
     textLayer.style.height = `${viewport.height}px`;
-    wrapper.appendChild(textLayer);
-
-    // Renderiza o Canvas de forma segura e cancelável
-    await this.renderCanvas(page, viewport, canvas, pageNum);
-
-    // Renderiza Text Content no TextLayer
+    textLayer.style.setProperty('--text-w', String(viewport.width));
     const textContent = await page.getTextContent();
-    if (window.pdfjsLib && typeof window.pdfjsLib.renderTextLayer === 'function') {
-      try {
-        await window.pdfjsLib.renderTextLayer({
-          textContent,
-          container: textLayer,
-          viewport: viewport,
-          textDivs: [],
-        }).promise;
-      } catch (err) {
-        this.renderManualTextLayer(textContent, textLayer, viewport);
-      }
-    } else {
+    if (typeof window.pdfjsLib?.renderTextLayer !== 'function') {
+      this.renderManualTextLayer(textContent, textLayer, viewport);
+      return;
+    }
+    try {
+      await window.pdfjsLib.renderTextLayer({ textContent, container: textLayer, viewport, textDivs: [] }).promise;
+    } catch (err) {
       this.renderManualTextLayer(textContent, textLayer, viewport);
     }
-
-    // Desenha Grifos na camada de grifos
-    if (typeof onDrawHighlights === 'function') {
-      onDrawHighlights(pageNum, highlightLayer);
-    }
-
-    appState.emit(EVENTS.PAGE_RENDERED, { pageNum, wrapper });
   },
 
   /**
@@ -285,8 +359,8 @@ export const PdfService = {
    * @returns {Promise<HTMLElement>}
    */
   async buildPageWrapper(pageNum, forceSingle, container, onDrawHighlights) {
-    const { wrapper, page, viewport } = await this.buildPageWrapperPlaceholder(pageNum, forceSingle, container);
-    await this.populatePageWrapper(wrapper, page, viewport, pageNum, onDrawHighlights);
+    const wrapper = await this.buildPageWrapperPlaceholder(pageNum, forceSingle, container);
+    await this.populatePageWrapper(wrapper, onDrawHighlights);
     return wrapper;
   },
 

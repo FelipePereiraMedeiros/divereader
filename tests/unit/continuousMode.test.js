@@ -33,9 +33,6 @@ describe('Modo contínuo: navegação rápida e memória', () => {
       wrapper.dataset.page = String(p);
       DOM.pdfViewer.appendChild(wrapper);
     }
-    App.continuousZoomLevel = 1;
-    App.continuousZoomMode = appState.get('zoomMode');
-    App.continuousContainerWidth = 800;
     App.continuousTarget = null;
   });
 

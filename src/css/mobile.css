@@ -255,6 +255,62 @@
   font-size: 11px;
 }
 
+/* Menu de zoom */
+.zoom-menu {
+  position: fixed;
+  z-index: 270;
+  width: 220px;
+  padding: 6px;
+  background: var(--ui-bg);
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-md);
+  box-shadow: var(--shadow-xl);
+}
+
+.zoom-menu > button {
+  width: 100%;
+  min-height: 40px;
+  justify-content: flex-start;
+}
+
+.zoom-menu > button[aria-pressed="true"] {
+  background: var(--primary-light);
+  color: var(--primary);
+  font-weight: 600;
+}
+
+.zoom-form {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 6px;
+  padding: 8px 6px 0 12px;
+  border-top: 1px solid var(--border-color);
+}
+
+.zoom-form label {
+  flex-grow: 1;
+}
+
+/* 16px evita o zoom automático do iOS ao focar o campo */
+.zoom-form input {
+  width: 64px;
+  min-height: 34px;
+  padding: 4px 8px;
+  font-size: 16px;
+  text-align: right;
+  color: var(--text-color);
+  background: var(--ui-surface);
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-sm);
+}
+
+.zoom-note {
+  margin: 6px 12px 4px;
+  font-size: 12px;
+  color: var(--text-muted);
+}
+
 /* Mobile Tap Zones for Fast Page Flip */
 .mobile-tap-zone {
   position: absolute;
@@ -397,19 +453,15 @@
     opacity: 1;
   }
 
-  #book-container {
+  #page-stage {
     padding: 4px 2px 64px 2px; /* margem lateral mínima para cobrir 100% da tela útil */
-    transition: padding var(--transition-normal);
   }
 
-  body.focus-mode #book-container {
+  body.focus-mode #page-stage {
     padding: 4px 2px 8px 2px; /* no modo foco, remove o espaçamento da barra inferior */
   }
 
   .page-wrapper {
-    flex-shrink: 0;
-    flex-grow: 0;
-    margin: 0 auto;
     border-radius: 2px;
     box-shadow: 0 2px 8px rgba(0, 0, 0, 0.08);
   }
@@ -417,21 +469,6 @@
   body.focus-mode .page-wrapper {
     border-radius: 0;
     box-shadow: none;
-  }
-
-  #pdf-viewer {
-    gap: 0;
-    margin: 0 auto;
-    width: max-content;
-    min-width: 100%;
-    align-items: flex-start;
-    justify-content: safe center;
-  }
-
-  body.zoomed-mode #pdf-viewer {
-    margin: 0 auto;
-    margin-top: 0;
-    align-items: flex-start;
   }
 
   /* Mobile Sidebar as full height drawer / slide-over */
@@ -536,11 +573,11 @@
     font-size: 11px;
   }
 
-  #book-container {
+  #page-stage {
     padding: 2px 0 60px 0;
   }
 
-  body.focus-mode #book-container {
+  body.focus-mode #page-stage {
     padding: 2px 0 4px 0;
   }
 }

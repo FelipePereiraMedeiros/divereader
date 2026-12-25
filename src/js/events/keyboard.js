@@ -28,7 +28,7 @@ export function setupKeyboardShortcuts({
   onNextPage,
   onPrevPage,
   onGoToPage,
-  onChangeZoom,
+  onZoomStep,
   onResetZoom,
   onToggleMenu,
   onToggleSidebar,
@@ -42,25 +42,21 @@ export function setupKeyboardShortcuts({
   isTtsActive,
 }) {
   document.addEventListener('keydown', (e) => {
-    // 1. Zoom via teclado (Ctrl/Cmd + [+] / [-] / [0])
-    if (e.ctrlKey || e.metaKey) {
+    // 1. Zoom via teclado (Ctrl/Cmd + [+] / [-] / [0]). Sem documento, é o zoom do navegador
+    if ((e.ctrlKey || e.metaKey) && !e.altKey && appState.get('pdfDoc')) {
       if (e.key === '+' || e.key === '=' || e.code === 'NumpadAdd') {
         e.preventDefault();
-        onChangeZoom(0.25);
+        onZoomStep(1);
         return;
       }
       if (e.key === '-' || e.code === 'NumpadSubtract') {
         e.preventDefault();
-        onChangeZoom(-0.25);
+        onZoomStep(-1);
         return;
       }
       if (e.key === '0' || e.code === 'Numpad0') {
         e.preventDefault();
-        if (typeof onResetZoom === 'function') {
-          onResetZoom();
-        } else {
-          onChangeZoom(null, { reset: true });
-        }
+        onResetZoom();
         return;
       }
     }

@@ -23,10 +23,10 @@ export const ZOOM_MODES = {
   CUSTOM: 'custom',
 };
 
+/** Relativos ao ajuste em uso: 1 = página ajustada à largura (ou inteira) na tela */
 export const ZOOM_LIMITS = {
-  MIN: 0.5,
-  MAX: 4.0,
-  STEP: 0.2,
+  MIN: 0.25,
+  MAX: 8.0,
 };
 
 export const READING_MODES = {

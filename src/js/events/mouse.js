@@ -2,27 +2,69 @@
  * Gerenciador de Eventos de Mouse, Roda de Scroll e Drag & Drop
  */
 
+import { wheelZoom } from '../models/zoomMath.js';
 import { appState } from '../state.js';
+import { ZoomView } from '../ui/zoomView.js';
 
-/**
- * Ajusta scrollLeft e scrollTop do contêiner para manter o ponto sob o cursor estático durante o zoom
- * @param {HTMLElement} container
- * @param {number} newScale
- * @param {number} currentScale
- * @param {{ clientX: number, clientY: number }} focalPoint
- */
-export function applyFocalZoom(container, newScale, currentScale, focalPoint) {
-  if (!container || !focalPoint || currentScale <= 0) return;
+/** Sem eventos novos por este tempo, a roda ou o trackpad terminou o gesto */
+const WHEEL_END_MS = 160;
 
-  const rect = container.getBoundingClientRect();
-  const mouseX = focalPoint.clientX - rect.left;
-  const mouseY = focalPoint.clientY - rect.top;
+/** Zoom com Ctrl + roda, pinça de trackpad e os eventos gesture* do Safari no Mac */
+function setupPointerZoom(container) {
+  const point = (e) => ({ x: e.clientX, y: e.clientY });
+  let endTimer = null;
+  const endSoon = () => {
+    clearTimeout(endTimer);
+    endTimer = setTimeout(() => ZoomView.end(), WHEEL_END_MS);
+  };
 
-  const scaleRatio = newScale / currentScale;
+  // A pinça de trackpad também chega com ctrlKey: só o teclado diz se a tecla está apertada
+  let keyPressed = false;
+  const track = (e) => (keyPressed = e.ctrlKey || e.metaKey);
+  document.addEventListener('keydown', track, true);
+  document.addEventListener('keyup', track, true);
+  window.addEventListener('blur', () => (keyPressed = false));
 
-  // Ajusta a translação das barras de deslocamento para manter o ponto focal fixo
-  container.scrollLeft = (container.scrollLeft + mouseX) * scaleRatio - mouseX;
-  container.scrollTop = (container.scrollTop + mouseY) * scaleRatio - mouseY;
+  let gestureScale = null; // pinça do Safari em andamento
+
+  container.addEventListener(
+    'wheel',
+    (e) => {
+      if (!e.ctrlKey && !e.metaKey) return;
+      e.preventDefault();
+      if (!appState.get('pdfDoc') || gestureScale !== null || !e.deltaY) return;
+      const { factor, isPinch } = wheelZoom(e, keyPressed || e.metaKey);
+      if (!isPinch) {
+        // Cada estalo da roda leva a um alvo; o seguinte parte dele, sem perder nenhum
+        ZoomView.zoomTo(ZoomView.target * factor, { focal: point(e), duration: 140 });
+        return;
+      }
+      if (!ZoomView.begin()) return;
+      ZoomView.move(factor, point(e), point(e));
+      endSoon();
+    },
+    { passive: false },
+  );
+
+  // No iPhone e no iPad a pinça já vem pelos toques: aqui só se impede o zoom da página inteira
+  container.addEventListener('gesturestart', (e) => {
+    e.preventDefault();
+    if (ZoomView.session?.byTouch || !ZoomView.begin()) return;
+    clearTimeout(endTimer);
+    gestureScale = 1;
+  });
+  container.addEventListener('gesturechange', (e) => {
+    e.preventDefault();
+    if (gestureScale === null) return;
+    ZoomView.move(e.scale / gestureScale, point(e), point(e));
+    gestureScale = e.scale;
+  });
+  container.addEventListener('gestureend', (e) => {
+    e.preventDefault();
+    if (gestureScale === null) return;
+    gestureScale = null;
+    ZoomView.end();
+  });
 }
 
 export function setupMouseEvents({
@@ -31,7 +73,6 @@ export function setupMouseEvents({
   onFileDrop,
   onNextPage,
   onPrevPage,
-  onChangeZoom,
 }) {
   // Drag & Drop de arquivos PDF
   if (dragOverlay) {
@@ -77,22 +118,13 @@ export function setupMouseEvents({
 
   // Evento de Scroll com a Roda do Mouse
   if (container) {
-    let zoomWheelCD = null;
+    setupPointerZoom(container);
     let scrollCooldown = false;
 
     container.addEventListener(
       'wheel',
       (e) => {
-        // Ctrl + Wheel = Zoom com Ponto Focal
-        if (e.ctrlKey || e.metaKey) {
-          e.preventDefault();
-          if (zoomWheelCD) return;
-          zoomWheelCD = setTimeout(() => {
-            zoomWheelCD = null;
-          }, 100);
-          onChangeZoom(e.deltaY < 0 ? 0.2 : -0.2, { clientX: e.clientX, clientY: e.clientY });
-          return;
-        }
+        if (e.ctrlKey || e.metaKey) return; // zoom, tratado acima
 
         // Se estiver em modo contínuo, permite scroll natural completo
         if (appState.get('readingMode') === 'continuous') {

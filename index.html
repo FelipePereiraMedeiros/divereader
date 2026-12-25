@@ -87,7 +87,7 @@
           <button id="btn-zoom-out" class="btn-icon" title="Afastar (Zoom Out)" disabled>
             <i data-lucide="zoom-out" style="width: 16px; height: 16px"></i>
           </button>
-          <button id="btn-zoom-preset" class="btn-ghost" title="Alternar Ajustar à Largura / Ajustar à Página" disabled
+          <button id="btn-zoom-preset" class="btn-ghost" title="Opções de zoom" aria-controls="zoom-menu" aria-expanded="false" disabled
             style="padding: 2px 6px; font-size: 11px; font-weight: 600; min-height: 28px;">
             <span id="zoom-preset-label">100%</span>
           </button>
@@ -188,8 +188,10 @@
       </div>
 
       <div id="book-container" tabindex="0" role="region" aria-label="Documento PDF" style="display: none">
-        <div id="pdf-viewer">
-          <!-- Páginas PDF renderizadas dinamicamente -->
+        <div id="page-stage">
+          <div id="pdf-viewer">
+            <!-- Páginas PDF renderizadas dinamicamente -->
+          </div>
         </div>
       </div>
 
@@ -468,7 +470,7 @@
       <button id="hud-btn-zoom-out" class="hud-btn" title="Afastar (−)">
         <i data-lucide="minus"></i>
       </button>
-      <button id="hud-btn-preset" class="hud-btn hud-preset-btn" title="Alternar Modo de Zoom (Largura / Página)">
+      <button id="hud-btn-preset" class="hud-btn hud-preset-btn" title="Opções de zoom" aria-controls="zoom-menu" aria-expanded="false">
         <span id="hud-zoom-text">100%</span>
       </button>
       <button id="hud-btn-zoom-in" class="hud-btn" title="Aproximar (+)">
@@ -477,6 +479,19 @@
       <button id="hud-btn-fit" class="hud-btn" title="Alternar Modo Foco / Tela Cheia (F)">
         <i data-lucide="maximize-2"></i>
       </button>
+    </div>
+
+    <!-- MENU DE ZOOM: ABRE PELO NÚMERO DO CONTROLE -->
+    <div id="zoom-menu" class="zoom-menu" role="group" aria-label="Opções de zoom" hidden>
+      <button type="button" class="btn-ghost" data-zoom="fit-width" aria-pressed="true">Ajustar à largura</button>
+      <button type="button" class="btn-ghost" data-zoom="fit-page" aria-pressed="false">Página inteira</button>
+      <button type="button" class="btn-ghost hide-on-mobile" data-zoom="actual">Tamanho real do papel</button>
+      <form id="zoom-form" class="zoom-form" novalidate>
+        <label for="zoom-input">Zoom (%)</label>
+        <input id="zoom-input" type="text" inputmode="decimal" autocomplete="off" enterkeyhint="go" aria-describedby="zoom-note" />
+        <button type="submit">Ir</button>
+      </form>
+      <p id="zoom-note" class="zoom-note">100% = página na largura da tela</p>
     </div>
 
     <!-- BARRA DE NAVEGAÇÃO INFERIOR PARA MOBILE -->

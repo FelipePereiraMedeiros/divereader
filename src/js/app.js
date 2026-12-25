@@ -23,9 +23,13 @@ import { showToast } from './ui/toast.js';
 import { DialogService } from './ui/dialogs.js';
 import { DOM, refreshIcons } from './ui/dom.js';
 import { setupKeyboardShortcuts } from './events/keyboard.js';
-import { setupMouseEvents, applyFocalZoom } from './events/mouse.js';
+import { setupMouseEvents } from './events/mouse.js';
 import { setupTouchAndGestures } from './events/touch.js';
 import { getCachedPdfByKey } from './storage/indexedDB.js';
+import { findColumn, nextStep } from './models/zoomMath.js';
+import { PageRenderer } from './services/pageRenderer.js';
+import { ZoomMenu } from './ui/zoomMenu.js';
+import { ZoomView, pageAt } from './ui/zoomView.js';
 import { EVENTS, ZOOM_LIMITS, ZOOM_MODES, READING_MODES, THEMES } from './constants.js';
 
 /** Documento aberto nesta aba: recarregar uma aba não a troca pelo documento de outra */
@@ -39,15 +43,10 @@ export const App = {
   renderToken: 0,
   loadToken: 0,
   indicatorTimer: null,
-  continuousObserver: null,
-  continuousUnloadObserver: null,
-  continuousZoomLevel: null,
-  continuousZoomMode: null,
-  continuousContainerWidth: 0,
   continuousTarget: null,
   continuousTargetTimer: null,
   resizeTimer: null,
-  zoomDebounceTimer: null,
+  placeTimer: null,
   prefetchTimer: null,
   layoutSize: { width: 0, height: 0 },
 
@@ -83,6 +82,19 @@ export const App = {
       }
     });
 
+    ZoomView.init({
+      onChange: (zoom) => {
+        QuickHighlightTooltip.hide();
+        this.updateZoomUI(zoom);
+      },
+      onCommit: (options) => this.onZoomCommitted(options),
+    });
+    ZoomMenu.init({
+      onSelectMode: (mode) => this.setZoomMode(mode),
+      onActualSize: () => this.setActualSize(),
+      onPercent: (percent) => this.setZoom(percent / 100 / this.percentFactor()),
+      onClose: () => DOM.bookContainer?.focus({ preventScroll: true }),
+    });
     this.initEventListeners();
     this.initPomodoro();
     this.updateReadingModeUI();
@@ -93,7 +105,7 @@ export const App = {
     this.setupNoticesSpace();
     this.setupStorageNotice();
 
-    console.log('DiveReader Pro 3.1 inicializado com sucesso.');
+    console.log('DiveReader Pro 3.2 inicializado com sucesso.');
 
     UpdateService.init({
       onUpdateReady: (apply) => this.showUpdateNotice(apply),
@@ -339,6 +351,12 @@ export const App = {
     container.addEventListener(
       'scroll',
       () => {
+        PageRenderer.onScroll();
+        clearTimeout(this.placeTimer);
+        this.placeTimer = setTimeout(() => {
+          // Uma rolagem causada pelo novo tamanho da tela não muda o ponto de leitura
+          if (!this.layoutChange().any) ZoomView.rememberPlace();
+        }, 100);
         if (this.continuousTarget !== null) this.holdContinuousTarget(this.continuousTarget, 200);
         if (ticking || appState.get('readingMode') !== READING_MODES.CONTINUOUS) return;
         ticking = true;
@@ -388,26 +406,23 @@ export const App = {
    */
   setupResizeHandling() {
     const scheduleRefit = () => {
+      if (!appState.get('pdfDoc')) return;
+      if (this.layoutChange().any) ZoomView.flush(); // girou o aparelho no meio de uma pinça
       clearTimeout(this.resizeTimer);
       this.resizeTimer = setTimeout(() => {
-        const container = DOM.bookContainer;
-        if (!container || !appState.get('pdfDoc')) return;
+        if (!DOM.bookContainer || !appState.get('pdfDoc')) return;
         if (appState.get('isRendering')) {
           scheduleRefit();
           return;
         }
-        const width = container.clientWidth;
-        const height = container.clientHeight;
-        // Limiar acima da largura de uma barra de rolagem para não entrar em ciclo de re-render
-        const widthChanged = Math.abs(width - this.layoutSize.width) > 24;
-        // A altura só importa no modo "Ajustar à Página" (evita re-render quando a barra do navegador mobile oculta)
-        const heightMatters = appState.get('zoomMode') === ZOOM_MODES.FIT_PAGE;
-        const heightChanged = heightMatters && Math.abs(height - this.layoutSize.height) > 40;
-        const modeChanged = document.body.classList.contains('single-page-mode') !== appState.isSinglePageMode();
-        if (!widthChanged && !heightChanged && !modeChanged) return;
-
-        this.updateBodyMode();
-        this.renderPages(appState.get('pageNum'));
+        const { any, mode } = this.layoutChange();
+        if (!any) return;
+        if (mode) {
+          this.updateBodyMode();
+          this.renderPages(appState.get('pageNum'));
+        } else {
+          this.refitPages();
+        }
       }, 180);
     };
 
@@ -415,6 +430,37 @@ export const App = {
       new ResizeObserver(scheduleRefit).observe(DOM.bookContainer);
     }
     window.addEventListener('resize', scheduleRefit);
+  },
+
+  /** O que mudou na área de leitura desde a última vez em que as páginas foram ajustadas a ela */
+  layoutChange() {
+    const { clientWidth, clientHeight } = DOM.bookContainer;
+    // Limiar acima da largura de uma barra de rolagem para não entrar em ciclo de re-render
+    const width = Math.abs(clientWidth - this.layoutSize.width) > 24;
+    // A altura só importa no modo "Ajustar à Página" (a barra do navegador do celular some e volta)
+    const height =
+      appState.get('zoomMode') === ZOOM_MODES.FIT_PAGE && Math.abs(clientHeight - this.layoutSize.height) > 40;
+    const mode = document.body.classList.contains('single-page-mode') !== appState.isSinglePageMode();
+    return { mode, any: width || height || mode };
+  },
+
+  /** Ajusta as páginas montadas à área de leitura, sem redesenhar nada */
+  layoutPages() {
+    const { clientWidth, clientHeight } = DOM.bookContainer;
+    this.layoutSize = { width: clientWidth, height: clientHeight };
+    const single = appState.isSinglePageMode();
+    // Lida uma vez só: medir o contêiner a cada página refaria o layout inteiro 600 vezes
+    const area = { clientWidth, clientHeight };
+    DOM.pdfViewer.querySelectorAll('.page-wrapper').forEach((wrapper) => PdfService.fitPage(wrapper, single, area));
+    ZoomView.applyLayout();
+  },
+
+  /** A área de leitura mudou de tamanho: a linha que estava no topo continua no topo */
+  refitPages() {
+    this.layoutPages();
+    ZoomView.returnToPlace();
+    this.updateZoomUI();
+    PageRenderer.refresh();
   },
 
   /**
@@ -481,13 +527,10 @@ export const App = {
     }
 
     // 3. Zoom (Top Bar & Floating HUD)
-    if (DOM.btnZoomOut) DOM.btnZoomOut.onclick = () => this.changeZoom(-ZOOM_LIMITS.STEP);
-    if (DOM.btnZoomIn) DOM.btnZoomIn.onclick = () => this.changeZoom(ZOOM_LIMITS.STEP);
-    if (DOM.btnZoomPreset) DOM.btnZoomPreset.onclick = () => this.toggleZoomMode();
-
-    if (DOM.hudBtnZoomOut) DOM.hudBtnZoomOut.onclick = () => this.changeZoom(-ZOOM_LIMITS.STEP);
-    if (DOM.hudBtnZoomIn) DOM.hudBtnZoomIn.onclick = () => this.changeZoom(ZOOM_LIMITS.STEP);
-    if (DOM.hudBtnPreset) DOM.hudBtnPreset.onclick = () => this.toggleZoomMode();
+    if (DOM.btnZoomOut) DOM.btnZoomOut.onclick = () => this.stepZoom(-1);
+    if (DOM.btnZoomIn) DOM.btnZoomIn.onclick = () => this.stepZoom(1);
+    if (DOM.hudBtnZoomOut) DOM.hudBtnZoomOut.onclick = () => this.stepZoom(-1);
+    if (DOM.hudBtnZoomIn) DOM.hudBtnZoomIn.onclick = () => this.stepZoom(1);
     if (DOM.hudBtnFit) DOM.hudBtnFit.onclick = () => this.toggleFocusMode();
 
     // 4. Navegação de Páginas (Top Bar, Mobile & Indicador Discreto)
@@ -632,7 +675,7 @@ export const App = {
       onNextPage: () => this.onNextPage(),
       onPrevPage: () => this.onPrevPage(),
       onGoToPage: (p) => this.goToPage(p, true),
-      onChangeZoom: (delta, opts) => this.changeZoom(delta, opts),
+      onZoomStep: (direction) => this.stepZoom(direction),
       onResetZoom: () => this.setZoom(1.0),
       onToggleMenu: () => this.toggleFocusMode(),
       onToggleSidebar: () => NotebookView.toggleSidebar(),
@@ -652,15 +695,13 @@ export const App = {
       onFileDrop: (file) => this.handleFile(file),
       onNextPage: () => this.onNextPage(),
       onPrevPage: () => this.onPrevPage(),
-      onChangeZoom: (delta, focalPoint) => this.changeZoom(delta, focalPoint),
     });
 
     setupTouchAndGestures({
       container: DOM.bookContainer,
       onNextPage: () => this.onNextPage(),
       onPrevPage: () => this.onPrevPage(),
-      onSetZoom: (zoom, focalPoint) => this.setZoom(zoom, focalPoint),
-      onChangeZoom: (delta) => this.changeZoom(delta),
+      onDoubleTap: (x, y) => this.smartZoom(x, y),
     });
 
     // 11. Desfoca botões de interface e overlay após o clique para que o leitor permaneça ativo para navegação
@@ -669,7 +710,7 @@ export const App = {
       if (btn && !btn.closest('dialog')) {
         setTimeout(() => {
           // Abrir a busca leva o foco para o campo: não o tira de lá
-          if (document.activeElement === DOM.searchInput) return;
+          if (document.activeElement === DOM.searchInput || ZoomMenu.isOpen()) return;
           btn.blur();
           DOM.bookContainer?.focus({ preventScroll: true });
         }, 40);
@@ -835,11 +876,10 @@ export const App = {
     NotebookView.flushPendingSynthesis();
     SearchPanel.reset();
     TtsService.reset();
-    PdfService.cancelAllPendingRenders();
-    this.continuousObserver?.disconnect();
-    this.continuousUnloadObserver?.disconnect();
-    this.continuousObserver = null;
-    this.continuousUnloadObserver = null;
+    ZoomView.flush();
+    ZoomView.place = null;
+    ZoomMenu.close();
+    PageRenderer.stop();
     DOM.pdfViewer?.classList.remove('mode-continuous');
     DOM.pdfViewer?.replaceChildren();
     appState.get('pdfDoc')?.destroy?.();
@@ -904,11 +944,9 @@ export const App = {
     if (!pdfDoc) return;
     // Os campos do Caderno vão passar a ser de outra página
     NotebookView.flushPendingSynthesis();
+    ZoomView.flush();
 
     const currentToken = ++this.renderToken;
-    if (DOM.bookContainer) {
-      this.layoutSize = { width: DOM.bookContainer.clientWidth, height: DOM.bookContainer.clientHeight };
-    }
     const totalPages = appState.get('totalPages') || pdfDoc.numPages;
     const isContinuous = appState.get('readingMode') === READING_MODES.CONTINUOUS;
     const singlePage = appState.isSinglePageMode();
@@ -952,17 +990,7 @@ export const App = {
   async renderPagedMode(leftPageNum, targetPage, totalPages, singlePage, currentToken, scrollTo = null) {
     PdfService.cancelAllPendingRenders();
     this.continuousTarget = null;
-    this.continuousZoomLevel = null;
-    this.continuousZoomMode = null;
-    this.continuousContainerWidth = 0;
-    if (this.continuousObserver) {
-      this.continuousObserver.disconnect();
-      this.continuousObserver = null;
-    }
-    if (this.continuousUnloadObserver) {
-      this.continuousUnloadObserver.disconnect();
-      this.continuousUnloadObserver = null;
-    }
+    this.layoutSize = { width: DOM.bookContainer?.clientWidth, height: DOM.bookContainer?.clientHeight };
 
     let indicatorText = `${leftPageNum}`;
     const buildPromises = [];
@@ -1021,8 +1049,11 @@ export const App = {
       const previous = [...DOM.pdfViewer.querySelectorAll('.page-wrapper[data-rendered="true"]')];
       DOM.pdfViewer.classList.remove('mode-continuous');
       DOM.pdfViewer.replaceChildren(...wrappers);
+      ZoomView.applyLayout();
       previous.forEach((wrapper) => PdfService.releasePageWrapper(wrapper));
       this.scrollPagedMode(place || scrollTo || 'start', wrappers);
+      ZoomView.rememberPlace();
+      PageRenderer.refresh();
     }
 
     this.updatePageProgressUI(indicatorText, singlePage ? targetPage : Math.min(totalPages, leftPageNum + 1), totalPages);
@@ -1086,206 +1117,43 @@ export const App = {
     if (DOM.btnNext) DOM.btnNext.disabled = targetPage >= totalPages;
     if (DOM.mobileBtnNext) DOM.mobileBtnNext.disabled = targetPage >= totalPages;
 
-    const hadModeClass = DOM.pdfViewer?.classList.contains('mode-continuous');
-    if (DOM.pdfViewer && !hadModeClass) {
-      DOM.pdfViewer.classList.add('mode-continuous');
-    }
-
-    const currentZoom = appState.get('zoomLevel') || 1.0;
-    const currentMode = appState.get('zoomMode') || ZOOM_MODES.FIT_WIDTH;
-    const container = DOM.bookContainer;
-    const containerWidth = container?.clientWidth || 800;
-
-    const existingWrappers = DOM.pdfViewer?.querySelectorAll('.page-wrapper') || [];
-    const isContinuousMounted = hadModeClass && existingWrappers.length === totalPages;
-
-    const layoutNeedsUpdate =
-      this.continuousZoomLevel !== currentZoom ||
-      this.continuousZoomMode !== currentMode ||
-      Math.abs(this.continuousContainerWidth - containerWidth) > 8;
-
-    // Se todos os wrappers já estão montados e a escala/tamanho não mudou, apenas rola (navegação pura)
-    if (isContinuousMounted && !layoutNeedsUpdate) {
-      const targetWrapper = DOM.pdfViewer?.querySelector(`.page-wrapper[data-page="${targetPage}"]`);
+    // Todas as páginas já estão montadas: só rola. O zoom e o tamanho da tela mudam por outro caminho
+    const viewer = DOM.pdfViewer;
+    const isMounted = viewer?.classList.contains('mode-continuous') && viewer.querySelectorAll('.page-wrapper').length === totalPages;
+    if (isMounted) {
+      const targetWrapper = viewer.querySelector(`.page-wrapper[data-page="${targetPage}"]`);
       if (targetWrapper) {
         this.holdContinuousTarget(targetPage, 1000);
         targetWrapper.scrollIntoView({ behavior: 'smooth', block: 'start' });
       }
       TtsService.handleUserNavigation([targetPage]);
-      this.updatePageProgressUI(String(targetPage), targetPage, totalPages);
-      NotebookView.render();
-      this.updateZoomUI();
-      return;
-    }
-
-    // Só a partir daqui as páginas são redesenhadas. Cancelar na navegação pura, acima, deixava
-    // em branco as páginas que ainda estavam sendo desenhadas durante a rolagem.
-    PdfService.cancelAllPendingRenders();
-    this.continuousZoomLevel = currentZoom;
-    this.continuousZoomMode = currentMode;
-    this.continuousContainerWidth = containerWidth;
-
-    // Se os wrappers já estão montados e a escala/tamanho mudou, atualiza dimensões e re-renderiza visíveis
-    if (isContinuousMounted) {
-      const containerRect = container ? container.getBoundingClientRect() : { top: 0, bottom: window.innerHeight };
-      const visiblePages = new Set();
-
-      existingWrappers.forEach((wrapper) => {
-        const rect = wrapper.getBoundingClientRect();
-        if (rect.bottom >= containerRect.top - 200 && rect.top <= containerRect.bottom + 200) {
-          visiblePages.add(parseInt(wrapper.dataset.page, 10));
-        }
-      });
-
-      if (visiblePages.size === 0) {
-        visiblePages.add(targetPage);
-      }
-
-      const updatePromises = [];
-      for (let i = 0; i < existingWrappers.length; i++) {
-        const wrapper = existingWrappers[i];
-        const pageNum = parseInt(wrapper.dataset.page, 10);
-        updatePromises.push(
-          (async () => {
-            try {
-              const page = await pdfDoc.getPage(pageNum);
-              const scale = PdfService.getScale(page.getViewport({ scale: 1 }), true, container, currentZoom, currentMode);
-              const viewport = page.getViewport({ scale });
-              wrapper.style.width = `${viewport.width}px`;
-              wrapper.style.height = `${viewport.height}px`;
-
-              if (visiblePages.has(pageNum)) {
-                wrapper.replaceChildren();
-                wrapper.dataset.rendered = 'false';
-                wrapper.classList.remove('page-placeholder');
-                await PdfService.populatePageWrapper(
-                  wrapper,
-                  page,
-                  viewport,
-                  pageNum,
-                  (p, layer) => HighlightService.drawPageHighlights(p, layer),
-                );
-              } else if (wrapper.dataset.rendered === 'true') {
-                PdfService.releasePageWrapper(wrapper);
-              }
-            } catch (err) {
-              console.warn('Erro ao atualizar página no zoom contínuo:', pageNum, err);
-            }
-          })()
-        );
-      }
-
-      await Promise.all(updatePromises);
+    } else {
+      const { clientWidth, clientHeight } = DOM.bookContainer;
+      const area = { clientWidth, clientHeight };
+      this.layoutSize = { width: clientWidth, height: clientHeight };
+      const wrappers = await Promise.all(
+        Array.from({ length: totalPages }, (_, i) => PdfService.buildPageWrapperPlaceholder(i + 1, true, area)),
+      );
       if (this.renderToken !== currentToken) return;
+      PdfService.cancelAllPendingRenders();
+
+      // Vindo do modo páginas, a leitura continua na mesma linha
+      const previous = [...viewer.querySelectorAll('.page-wrapper[data-rendered="true"]')];
+      const keepsPlace = previous.some((wrapper) => wrapper.dataset.page === ZoomView.place?.page);
+      viewer.classList.add('mode-continuous');
+      viewer.replaceChildren(...wrappers);
+      ZoomView.applyLayout();
+      previous.forEach((wrapper) => PdfService.releasePageWrapper(wrapper));
+      if (keepsPlace) ZoomView.returnToPlace();
+      else wrappers[targetPage - 1]?.scrollIntoView({ behavior: 'instant', block: 'start' });
+      ZoomView.rememberPlace();
+      PageRenderer.refresh();
       TtsService.refreshHighlight();
-
-      this.updatePageProgressUI(String(targetPage), targetPage, totalPages);
-      NotebookView.render();
-      this.updateZoomUI();
-      return;
-    }
-
-    // Primeira montagem do modo contínuo: cria placeholders dimensionados para todas as páginas
-    const placeholderPromises = [];
-    for (let p = 1; p <= totalPages; p++) {
-      placeholderPromises.push(PdfService.buildPageWrapperPlaceholder(p, true, DOM.bookContainer));
-    }
-
-    const placeholders = await Promise.all(placeholderPromises);
-    if (this.renderToken !== currentToken) return;
-
-    const wrappers = placeholders.map((item) => item.wrapper);
-    if (DOM.pdfViewer) {
-      DOM.pdfViewer.replaceChildren(...wrappers);
-    }
-
-    this.setupContinuousObserver();
-    TtsService.refreshHighlight();
-
-    // Rola até a página solicitada na primeira montagem
-    const targetWrapper = DOM.pdfViewer?.querySelector(`.page-wrapper[data-page="${targetPage}"]`);
-    if (targetWrapper) {
-      targetWrapper.scrollIntoView({ behavior: 'auto', block: 'start' });
     }
 
     this.updatePageProgressUI(String(targetPage), targetPage, totalPages);
     NotebookView.render();
     this.updateZoomUI();
-  },
-
-  /**
-   * Observador de interseção para carregamento sob demanda de páginas em modo contínuo
-   */
-  setupContinuousObserver() {
-    if (this.continuousObserver) {
-      this.continuousObserver.disconnect();
-    }
-    const container = DOM.bookContainer;
-    this.continuousObserver = new IntersectionObserver(
-      (entries) => {
-        entries.forEach(async (entry) => {
-          const wrapper = entry.target;
-          const pageNum = parseInt(wrapper.dataset.page, 10);
-
-          if (entry.isIntersecting) {
-            if (wrapper.dataset.rendered !== 'true') {
-              const pdfDoc = appState.get('pdfDoc');
-              if (pdfDoc) {
-                try {
-                  const page = await pdfDoc.getPage(pageNum);
-                  const zoomLevel = appState.get('zoomLevel');
-                  const scale = PdfService.getScale(
-                    page.getViewport({ scale: 1 }),
-                    true,
-                    container,
-                    zoomLevel,
-                    appState.get('zoomMode'),
-                  );
-                  const viewport = page.getViewport({ scale });
-                  await PdfService.populatePageWrapper(
-                    wrapper,
-                    page,
-                    viewport,
-                    pageNum,
-                    (p, layer) => HighlightService.drawPageHighlights(p, layer),
-                  );
-                  if (TtsService.pageNum === pageNum) TtsService.refreshHighlight();
-                } catch (e) {
-                  console.warn('Erro ao carregar página contínua:', pageNum, e);
-                }
-              }
-            }
-
-            if (entry.intersectionRatio >= 0.4 || (entry.boundingClientRect.top >= 0 && entry.boundingClientRect.top < window.innerHeight * 0.5)) {
-              this.onContinuousPageVisible(pageNum);
-            }
-          }
-        });
-      },
-      {
-        root: container,
-        rootMargin: '250px 0px 250px 0px',
-        threshold: [0, 0.25, 0.5, 0.75],
-      },
-    );
-
-    const wrappers = DOM.pdfViewer?.querySelectorAll('.page-wrapper') || [];
-    wrappers.forEach((w) => this.continuousObserver.observe(w));
-
-    // Descarrega páginas muito distantes da área visível para limitar o uso de memória em PDFs longos
-    if (this.continuousUnloadObserver) this.continuousUnloadObserver.disconnect();
-    this.continuousUnloadObserver = new IntersectionObserver(
-      (entries) => {
-        entries.forEach((entry) => {
-          const wrapper = entry.target;
-          if (!entry.isIntersecting && wrapper.dataset.rendered === 'true') {
-            PdfService.releasePageWrapper(wrapper);
-          }
-        });
-      },
-      { root: container, rootMargin: '2500px 0px 2500px 0px', threshold: 0 },
-    );
-    wrappers.forEach((w) => this.continuousUnloadObserver.observe(w));
   },
 
   onContinuousPageVisible(pageNum) {
@@ -1473,143 +1341,123 @@ export const App = {
   },
 
   /**
-   * Define o nível de zoom absoluto preservando o ponto focal
-   * @param {number} targetZoom
-   * @param {Object} [focalPoint] { clientX, clientY }
+   * Vai a um nível de zoom, com o ponto dado (ou o centro da tela) parado
+   * @param {number} zoom relativo ao ajuste em uso: 1 = página ajustada
+   * @param {{ clientX: number, clientY: number }} [point]
    */
-  setZoom(targetZoom, focalPoint = null) {
-    const current = appState.get('zoomLevel') || 1.0;
-    const clamped = Math.max(ZOOM_LIMITS.MIN, Math.min(ZOOM_LIMITS.MAX, targetZoom));
-    const newZoom = Math.round(clamped * 100) / 100;
-    if (Math.abs(newZoom - current) < 0.005) return;
-
-    const container = DOM.bookContainer;
-    const wasSingle = appState.isSinglePageMode();
-
-    // Captura o ponto focal antes de esvaziar o container para manter a visão estável
-    let targetScrollLeft = 0;
-    let targetScrollTop = 0;
-    let hasTargetScroll = false;
-
-    if (container && current > 0) {
-      const isContinuous = appState.get('readingMode') === READING_MODES.CONTINUOUS;
-      const isAtTop = container.scrollTop <= 6;
-      const isAtLeft = container.scrollLeft <= 6;
-      const hasExplicitFocal = Boolean(
-        focalPoint &&
-        typeof focalPoint.clientX === 'number' &&
-        typeof focalPoint.clientY === 'number'
-      );
-
-      if (!hasExplicitFocal && isAtTop) {
-        // Se o usuário está no topo do documento e aplica zoom via botão/tecla, mantém visão no topo absoluto
-        targetScrollTop = 0;
-      } else {
-        const rect = container.getBoundingClientRect();
-        const focalY = hasExplicitFocal
-          ? focalPoint.clientY - rect.top
-          : container.clientHeight / 2;
-        const scaleRatio = newZoom / current;
-        targetScrollTop = Math.max(0, (container.scrollTop + focalY) * scaleRatio - focalY);
-      }
-
-      if (!hasExplicitFocal && isAtLeft) {
-        targetScrollLeft = 0;
-      } else {
-        const rect = container.getBoundingClientRect();
-        const focalX = hasExplicitFocal
-          ? focalPoint.clientX - rect.left
-          : container.clientWidth / 2;
-        const scaleRatio = newZoom / current;
-        targetScrollLeft = Math.max(0, (container.scrollLeft + focalX) * scaleRatio - focalX);
-      }
-
-      // No modo paginado (duas páginas ou página única), se o novo zoom for 1.0 ou menor, centraliza
-      if (!isContinuous && newZoom <= 1.0) targetScrollLeft = 0;
-
-      hasTargetScroll = true;
-    }
-
-    appState.set({ zoomLevel: newZoom });
-    this.saveCurrentPreferences();
-    this.updateBodyMode();
-    this.updateZoomUI();
-
-    let pageNum = appState.get('pageNum');
-    if (wasSingle && !appState.isSinglePageMode() && pageNum % 2 === 0) {
-      pageNum -= 1;
-    }
-
-    this.renderPages(pageNum).then(() => {
-      if (container && hasTargetScroll) {
-        const prevBehavior = container.style.scrollBehavior;
-        container.style.scrollBehavior = 'auto';
-        container.scrollLeft = targetScrollLeft;
-        container.scrollTop = targetScrollTop;
-        requestAnimationFrame(() => {
-          container.style.scrollBehavior = prevBehavior;
-        });
-      }
-    });
+  setZoom(zoom, point = null) {
+    if (!appState.get('pdfDoc')) return;
+    ZoomView.zoomTo(zoom, point ? { focal: { x: point.clientX, y: point.clientY } } : {});
   },
 
-  /**
-   * Altera o nível de zoom relativamente
-   * @param {number} delta
-   * @param {Object} [focalPoint]
-   */
-  changeZoom(delta, focalPoint = null) {
-    if (delta === null || (focalPoint && focalPoint.reset)) {
-      this.setZoom(1.0);
+  /** Botões e teclado: próximo degrau, a partir de onde a animação em curso vai chegar */
+  stepZoom(direction) {
+    const factor = this.percentFactor();
+    this.setZoom(nextStep(ZoomView.target * factor * 100, direction) / 100 / factor);
+  },
+
+  /** Duplo toque: enquadra a coluna tocada; com zoom, volta ao ajuste */
+  smartZoom(x, y) {
+    const zoom = ZoomView.target;
+    const wrapper = pageAt(x, y);
+    if (!wrapper) return;
+    if (zoom > 1.05) {
+      ZoomView.zoomTo(1, { focal: { x, y }, duration: 260 });
       return;
     }
-    const current = appState.get('zoomLevel');
-    this.setZoom(current + delta, focalPoint);
+    const page = wrapper.getBoundingClientRect();
+    const boxes = [...wrapper.querySelectorAll('.textLayer > span')]
+      .filter((span) => span.textContent.trim())
+      .map((span) => {
+        const r = span.getBoundingClientRect();
+        return { x: (r.left - page.left) / page.width, y: (r.top - page.top) / page.height, width: r.width / page.width, height: r.height / page.height };
+      });
+    const column = findColumn(boxes, (x - page.left) / page.width, (y - page.top) / page.height, page.height / page.width);
+    const { left, right } = PageRenderer.viewBox();
+    const fill = column ? (right - left - 16) / ((column.right - column.left) * (page.width / zoom)) : 0;
+    if (fill < 1.15) {
+      // Figura, página digitalizada ou texto que já ocupa a tela toda
+      ZoomView.zoomTo(2, { focal: { x, y }, duration: 260 });
+      return;
+    }
+    const middle = page.left + ((column.left + column.right) / 2) * page.width;
+    ZoomView.zoomTo(Math.min(fill, 3), { focal: { x: middle, y }, to: { x: (left + right) / 2, y }, duration: 260 });
+  },
+
+  /** Dados da página atual montada, para saber a escala dela */
+  currentView() {
+    const wrapper = DOM.pdfViewer?.querySelector(`.page-wrapper[data-page="${appState.get('pageNum')}"]`);
+    return wrapper ? PdfService.viewOf(wrapper) : null;
+  },
+
+  fitScale(view, mode) {
+    return PdfService.getScale(view, appState.isSinglePageMode(), DOM.bookContainer, 1, mode);
   },
 
   /**
-   * Alterna entre modo Ajustar à Largura (Textos) e Ajustar à Página (Imagens/Mangás)
+   * A porcentagem mostrada é sempre relativa à largura: 100% = página na largura da tela. No ajuste
+   * à página inteira, o zoom guardado é relativo a ele; este fator converte.
    */
-  toggleZoomMode() {
-    const currentMode = appState.get('zoomMode') || ZOOM_MODES.FIT_WIDTH;
-    const nextMode = currentMode === ZOOM_MODES.FIT_WIDTH ? ZOOM_MODES.FIT_PAGE : ZOOM_MODES.FIT_WIDTH;
-    appState.set({ zoomMode: nextMode, zoomLevel: 1.0 });
-    this.updateBodyMode();
-    this.updateZoomUI();
-    this.renderPages(appState.get('pageNum'));
+  percentFactor() {
+    if (appState.get('zoomMode') !== ZOOM_MODES.FIT_PAGE) return 1;
+    const view = this.currentView();
+    return view ? this.fitScale(view, ZOOM_MODES.FIT_PAGE) / this.fitScale(view, ZOOM_MODES.FIT_WIDTH) : 1;
+  },
 
-    showToast(
-      nextMode === ZOOM_MODES.FIT_PAGE
-        ? 'Modo: Ajustar à Página (Imagens & Mangás)'
-        : 'Modo: Ajustar à Largura (Textos Contínuos)',
-      'scaling',
-    );
+  /** Ajustar à largura (textos) ou à página inteira (imagens, mangás) */
+  setZoomMode(mode) {
+    if (!appState.get('pdfDoc')) return;
+    const current = appState.get('zoomMode') || ZOOM_MODES.FIT_WIDTH;
+    const view = this.currentView();
+    if (!view) {
+      appState.set({ zoomMode: mode, zoomLevel: 1 });
+      this.updateZoomUI();
+      return;
+    }
+    if (mode === current) {
+      this.setZoom(1);
+      return;
+    }
+    ZoomView.zoomTo(this.fitScale(view, mode) / this.fitScale(view, current), { mode });
+  },
+
+  /** Tamanho do papel: um ponto do PDF é 1/72 de polegada, e o CSS conta 96 pixels por polegada */
+  setActualSize() {
+    const view = this.currentView();
+    if (view) this.setZoom(96 / 72 / view.fit);
+  },
+
+  /** O zoom mudou de vez: grava, atualiza o layout e devolve o menu da seleção, se houver uma */
+  onZoomCommitted({ refit = false } = {}) {
+    this.updateBodyMode();
+    if (refit) this.layoutPages();
+    else ZoomView.applyLayout();
+    this.saveCurrentPreferences();
+    this.updateZoomUI();
+    if (window.getSelection()?.isCollapsed === false) requestAnimationFrame(() => QuickHighlightTooltip.handleSelectionChange());
   },
 
   /**
    * Atualiza a exibição visual de Zoom no Top Bar e no HUD Flutuante
+   * @param {number} [zoom] durante um gesto, o valor mostrado na tela
    */
-  updateZoomUI() {
-    const zoomLevel = appState.get('zoomLevel') || 1.0;
-    const zoomMode = appState.get('zoomMode') || ZOOM_MODES.FIT_WIDTH;
+  updateZoomUI(zoom = appState.get('zoomLevel') || 1) {
+    const isFitPage = appState.get('zoomMode') === ZOOM_MODES.FIT_PAGE;
     const hasDoc = !!appState.get('pdfDoc');
-    const zoomPercent = `${Math.round(zoomLevel * 100)}%`;
+    const percent = Math.round(zoom * this.percentFactor() * 100);
+    const setText = (el, text) => el && el.textContent !== text && (el.textContent = text);
 
-    if (DOM.zoomPresetLabel) {
-      DOM.zoomPresetLabel.textContent = zoomLevel === 1.0
-        ? (zoomMode === ZOOM_MODES.FIT_PAGE ? 'Página' : 'Largura')
-        : zoomPercent;
-    }
-    if (DOM.hudZoomText) {
-      DOM.hudZoomText.textContent = zoomLevel === 1.0
-        ? (zoomMode === ZOOM_MODES.FIT_PAGE ? 'Pág. Int.' : 'Largura')
-        : zoomPercent;
-    }
+    setText(DOM.zoomPresetLabel, zoom === 1 ? (isFitPage ? 'Página' : 'Largura') : `${percent}%`);
+    setText(DOM.hudZoomText, zoom === 1 ? (isFitPage ? 'Pág. Int.' : 'Largura') : `${percent}%`);
+    if (ZoomView.session) return; // no meio do gesto, só o número acompanha
+    ZoomMenu.update({ percent, mode: zoom === 1 ? appState.get('zoomMode') : null });
 
-    if (DOM.btnZoomOut) DOM.btnZoomOut.disabled = !hasDoc || zoomLevel <= ZOOM_LIMITS.MIN;
-    if (DOM.btnZoomIn) DOM.btnZoomIn.disabled = !hasDoc || zoomLevel >= ZOOM_LIMITS.MAX;
-    if (DOM.hudBtnZoomOut) DOM.hudBtnZoomOut.disabled = !hasDoc || zoomLevel <= ZOOM_LIMITS.MIN;
-    if (DOM.hudBtnZoomIn) DOM.hudBtnZoomIn.disabled = !hasDoc || zoomLevel >= ZOOM_LIMITS.MAX;
+    const atMin = !hasDoc || zoom <= ZOOM_LIMITS.MIN;
+    const atMax = !hasDoc || zoom >= ZoomView.maxZoom();
+    if (DOM.btnZoomOut) DOM.btnZoomOut.disabled = atMin;
+    if (DOM.btnZoomIn) DOM.btnZoomIn.disabled = atMax;
+    if (DOM.hudBtnZoomOut) DOM.hudBtnZoomOut.disabled = atMin;
+    if (DOM.hudBtnZoomIn) DOM.hudBtnZoomIn.disabled = atMax;
     if (DOM.btnZoomPreset) DOM.btnZoomPreset.disabled = !hasDoc;
   },
 
