@@ -162,7 +162,7 @@ export const SearchService = {
    * Lê o texto das páginas que faltam, da atual em diante e depois as anteriores. Cada página é
    * uma ida ao worker, então a interface continua respondendo entre uma e outra.
    * @param {number} fromPage
-   * @param {Function} onPage chamada após cada página
+   * @param {(pageNum?: number) => void} onPage chamada após cada página, e no fim sem ela
    */
   async readPages(fromPage, onPage) {
     const { pdfDoc } = this;
@@ -196,7 +196,7 @@ export const SearchService = {
           this.matches.splice(next === -1 ? this.matches.length : next, 0, ...found);
         }
       }
-      onPage();
+      onPage(pageNum);
     }
     this.running = false;
     onPage();

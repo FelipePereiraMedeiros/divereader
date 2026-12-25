@@ -7,14 +7,13 @@
 
 import { writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { abrir, arrastar, assentar, carregarPlaywright, esperar, pinca, servir, tocar } from './apoio.mjs';
+import { abrir, arrastar, assentar, esperar, lancarNavegador, pinca, servir, tocar } from './apoio.mjs';
 
 const raiz = resolve(process.argv[2] || '.');
 const saida = process.argv[3];
 const filtro = process.argv[4] || '';
-const { chromium } = carregarPlaywright();
 const servidor = await servir(raiz);
-const navegador = await chromium.launch();
+const navegador = await lancarNavegador();
 const resultados = {};
 
 const distancia = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
@@ -118,8 +117,8 @@ for (const [modo, aparelho] of [['paged', 'celular'], ['continuous', 'celular'],
 }
 
 /* ---------- 2. Tempo por quadro ---------- */
-for (const [modo, lentidao] of [['paged', 1], ['continuous', 1], ['paged', 4], ['continuous', 4], ['continuous', 6]]) {
-  await medida(`quadro/${modo}/cpu${lentidao}x`, async () => {
+for (const [modo, lentidao, afastando] of [['paged', 1], ['continuous', 1], ['continuous', 1, true], ['paged', 4], ['continuous', 4], ['continuous', 4, true], ['continuous', 6]]) {
+  await medida(`quadro/${modo}/cpu${lentidao}x${afastando ? '/afastando' : ''}`, async () => {
     const app = await abrir(navegador, servidor.url, { aparelho: 'celular', documento: 'livro', modo, pagina: 301, zoom: 1.5, lentidao });
     await centralizar(app, 301);
     await assentar(app);
@@ -130,7 +129,8 @@ for (const [modo, lentidao] of [['paged', 1], ['continuous', 1], ['paged', 4], [
         window.rodando = true;
         requestAnimationFrame(passo);
       });
-      await pinca(app, { de: [195, 400, 100], ate: [215, 370, 240], passos, soltar: false });
+      if (afastando) await pinca(app, { de: [215, 370, 240], ate: [195, 400, 80], passos, soltar: false });
+      else await pinca(app, { de: [195, 400, 100], ate: [215, 370, 240], passos, soltar: false });
       await app.page.evaluate(() => (window.rodando = false));
     });
     await app.cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });

@@ -123,21 +123,73 @@ export function setupTouchAndGestures({ container, onNextPage, onPrevPage, onDou
   let longPressTimer = null;
   let isSelecting = false;
 
+  /**
+   * Os eventos de um dedo vão sempre para o elemento em que ele começou: pode ser um botão flutuante,
+   * fora da página, ou uma página que já foi trocada e saiu do documento. Por isso, durante a pinça,
+   * cada um desses elementos é ouvido diretamente.
+   */
+  const targets = new Set();
+  const listenTo = (touches) =>
+    Array.from(touches).forEach(({ target = container }) => {
+      if (targets.has(target)) return;
+      targets.add(target);
+      target.addEventListener('touchmove', onZoomMove, { passive: false });
+      target.addEventListener('touchend', onZoomEnd);
+      target.addEventListener('touchcancel', onZoomEnd);
+    });
+  const heard = (touches) => Array.from(touches).filter(({ target = container }) => targets.has(target));
+
+  const stopZoom = () => {
+    isZooming = false;
+    fingers.reset();
+    targets.forEach((target) => {
+      target.removeEventListener('touchmove', onZoomMove);
+      target.removeEventListener('touchend', onZoomEnd);
+      target.removeEventListener('touchcancel', onZoomEnd);
+    });
+    targets.clear();
+  };
+
   const startZoom = (touches) => {
     clearTimeout(longPressTimer);
     single = lastTap = null;
-    isZooming = ZoomView.begin({ byTouch: true });
+    if (!ZoomView.begin({ byTouch: true })) return;
+    isZooming = true;
+    listenTo(touches);
     fingers.reset();
-    fingers.update(touches);
+    fingers.update(heard(touches));
     QuickHighlightTooltip.hide();
   };
+
+  function onZoomMove(e) {
+    if (e.cancelable) e.preventDefault();
+    const touches = heard(e.touches);
+    // Recomeça se o gesto foi encerrado no meio (aparelho girado com os dedos na tela)
+    if (!ZoomView.session && touches.length >= 2) startZoom(touches);
+    const step = fingers.step(touches);
+    if (!step) return;
+    ZoomView.move(step.factor, step.from, step.to);
+    if (touches.length === 1) speed.add(step.to.x, step.to.y, e.timeStamp);
+  }
+
+  function onZoomEnd(e) {
+    const left = heard(e.touches);
+    fingers.update(left);
+    if (left.length) {
+      speed.read(e.timeStamp);
+      return;
+    }
+    stopZoom();
+    ZoomView.end({ velocity: e.type === 'touchend' ? speed.read(e.timeStamp) : null });
+  }
 
   container.addEventListener(
     'touchstart',
     (e) => {
       if (isInterface(e.target)) return;
       if (isZooming) {
-        fingers.update(e.touches);
+        listenTo(e.touches);
+        fingers.update(heard(e.touches));
         return;
       }
       if (e.touches.length >= 2) {
@@ -166,14 +218,8 @@ export function setupTouchAndGestures({ container, onNextPage, onPrevPage, onDou
   container.addEventListener(
     'touchmove',
     (e) => {
-      // Também recomeça se o gesto foi encerrado no meio (aparelho girado com os dedos na tela)
-      if (e.touches.length >= 2 && (!isZooming || !ZoomView.session) && !isInterface(e.target)) startZoom(e.touches);
       if (isZooming) {
         if (e.cancelable) e.preventDefault();
-        const step = fingers.step(e.touches);
-        if (!step) return;
-        ZoomView.move(step.factor, step.from, step.to);
-        if (e.touches.length === 1) speed.add(step.to.x, step.to.y, e.timeStamp);
         return;
       }
       const touch = e.touches[0];
@@ -182,27 +228,15 @@ export function setupTouchAndGestures({ container, onNextPage, onPrevPage, onDou
         clearTimeout(longPressTimer);
       }
     },
+    // Precisa existir desde antes do toque: o Safari do iPhone ignora o preventDefault de um ouvinte
+    // acrescentado com os dedos já na tela
     { passive: false },
   );
-
-  const finishZoom = (e) => {
-    fingers.update(e.touches);
-    if (e.touches.length) {
-      speed.read(e.timeStamp);
-      return;
-    }
-    isZooming = false;
-    fingers.reset();
-    ZoomView.end({ velocity: e.type === 'touchend' ? speed.read(e.timeStamp) : null });
-  };
 
   container.addEventListener(
     'touchend',
     (e) => {
-      if (isZooming) {
-        finishZoom(e);
-        return;
-      }
+      if (isZooming) return;
       clearTimeout(longPressTimer);
       if (isInterface(e.target) || !single || e.touches.length) return;
       const start = single;
@@ -238,11 +272,10 @@ export function setupTouchAndGestures({ container, onNextPage, onPrevPage, onDou
     { passive: false },
   );
 
-  container.addEventListener('touchcancel', (e) => {
+  container.addEventListener('touchcancel', () => {
     clearTimeout(longPressTimer);
     single = lastTap = null;
     isSelecting = false;
-    if (isZooming) finishZoom(e);
   });
 
   // Duplo clique no computador: num grifo, oferece removê-lo; no texto, seleciona a palavra

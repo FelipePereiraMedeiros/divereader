@@ -119,8 +119,13 @@ export function findColumn(boxes, x, y, aspect = 1.4) {
   const [best] = runs.filter((run) => run.to - run.from >= 8).sort((a, b) => distance(a) - distance(b));
   if (!best || distance(best) > BINS * 0.12) return null;
 
-  // As bordas exatas vêm do texto, não das faixas
-  const inside = near.filter((b) => b.x >= (best.from - 1.5) / BINS && b.x + b.width <= (best.to + 2.5) / BINS);
-  if (!inside.length) return { left: best.from / BINS, right: (best.to + 1) / BINS };
+  // As bordas exatas vêm do texto: poucas linhas chegam ao fim da coluna quando ela não é justificada.
+  // Ficam de fora os trechos que entram na coluna vizinha
+  const others = runs.filter((run) => run !== best && run.to - run.from >= 8);
+  const inside = near.filter((b) => {
+    const from = b.x * BINS;
+    const to = (b.x + b.width) * BINS;
+    return to > best.from && from < best.to + 1 && !others.some((run) => to > run.from + 1 && from < run.to);
+  });
   return { left: Math.min(...inside.map((b) => b.x)), right: Math.max(...inside.map((b) => b.x + b.width)) };
 }

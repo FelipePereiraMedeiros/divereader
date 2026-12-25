@@ -258,7 +258,7 @@
 /* Menu de zoom */
 .zoom-menu {
   position: fixed;
-  z-index: 270;
+  z-index: 1001; /* acima dos avisos passageiros */
   width: 220px;
   padding: 6px;
   background: var(--ui-bg);

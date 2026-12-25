@@ -45,6 +45,21 @@
   flex-shrink: 0;
 }
 
+/* Sem herança automática, mudar o zoom não recalcula o estilo de cada trecho de texto da página.
+   Onde @property não existe, a variável é herdada como sempre: só custa mais */
+@property --zoom {
+  syntax: '<number>';
+  inherits: false;
+  initial-value: 1;
+}
+
+.page-wrapper,
+.textLayer,
+.canvas-layer,
+.canvas-layer canvas {
+  --zoom: inherit;
+}
+
 /*
  * Conteúdo que escala. Tudo o que tem medida aqui multiplica por --zoom, espaços incluídos: assim
  * mudar o zoom equivale a ampliar a camada inteira, e a pinça (que só a transforma) termina
@@ -120,6 +135,7 @@
 .canvas-layer {
   position: absolute;
   inset: 0;
+  overflow: hidden; /* o canvas passa da página em até um pixel; solto, ela rolaria por dentro */
   transition: filter var(--transition-normal);
   filter: contrast(102%) brightness(99%);
 }

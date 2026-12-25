@@ -27,6 +27,9 @@ export function carregarPlaywright() {
   throw new Error('Playwright não encontrado. Instale com "npm install -g playwright" e "npx playwright install chromium".');
 }
 
+/** Com as barras de rolagem de sempre: o Playwright as esconde e a largura útil deixa de bater */
+export const lancarNavegador = () => carregarPlaywright().chromium.launch({ ignoreDefaultArgs: ['--hide-scrollbars'] });
+
 /** Serve uma pasta; com raízes diferentes dá para medir duas versões do app */
 export async function servir(raiz) {
   const servidor = createServer((req, res) => {

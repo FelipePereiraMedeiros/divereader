@@ -112,12 +112,14 @@ export const SearchPanel = {
     this.setListOpen(true);
     this.redrawPages();
     if (SearchService.foldedQuery) {
-      SearchService.readPages(appState.get('pageNum') || 1, () => this.onPageRead());
+      SearchService.readPages(appState.get('pageNum') || 1, (pageNum) => this.onPageRead(pageNum));
     }
     this.refresh();
   },
 
-  onPageRead() {
+  onPageRead(pageNum) {
+    const wrapper = pageNum && DOM.pdfViewer?.querySelector(`.page-wrapper[data-page="${pageNum}"][data-rendered="true"]`);
+    if (wrapper) this.drawHits(pageNum, wrapper);
     if (this.goWhenFound && SearchService.matches.length) this.step(1);
     if (SearchService.isComplete()) {
       this.refresh();

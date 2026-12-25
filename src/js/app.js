@@ -48,7 +48,6 @@ export const App = {
   resizeTimer: null,
   placeTimer: null,
   prefetchTimer: null,
-  layoutSize: { width: 0, height: 0 },
 
   /**
    * Inicialização da aplicação
@@ -416,8 +415,9 @@ export const App = {
           return;
         }
         const { any, mode } = this.layoutChange();
-        if (!any) return;
-        if (mode) {
+        if (!any) {
+          this.updateZoomUI(); // a referência da porcentagem é a largura da área, que pode ter mudado
+        } else if (mode) {
           this.updateBodyMode();
           this.renderPages(appState.get('pageNum'));
         } else {
@@ -432,22 +432,21 @@ export const App = {
     window.addEventListener('resize', scheduleRefit);
   },
 
-  /** O que mudou na área de leitura desde a última vez em que as páginas foram ajustadas a ela */
+  /**
+   * O que mudou na área de leitura desde que as páginas foram ajustadas a ela. Compara a escala do
+   * ajuste, não a largura: com a busca aberta, girar o celular dá quase a mesma largura, mas outras
+   * margens. A folga cobre a barra de rolagem e a barra do navegador, que vão e voltam.
+   */
   layoutChange() {
-    const { clientWidth, clientHeight } = DOM.bookContainer;
-    // Limiar acima da largura de uma barra de rolagem para não entrar em ciclo de re-render
-    const width = Math.abs(clientWidth - this.layoutSize.width) > 24;
-    // A altura só importa no modo "Ajustar à Página" (a barra do navegador do celular some e volta)
-    const height =
-      appState.get('zoomMode') === ZOOM_MODES.FIT_PAGE && Math.abs(clientHeight - this.layoutSize.height) > 40;
     const mode = document.body.classList.contains('single-page-mode') !== appState.isSinglePageMode();
-    return { mode, any: width || height || mode };
+    const view = this.currentView();
+    const fit = view ? Math.abs(this.fitScale(view, appState.get('zoomMode')) / view.fit - 1) > 0.03 : false;
+    return { mode, any: mode || fit };
   },
 
   /** Ajusta as páginas montadas à área de leitura, sem redesenhar nada */
   layoutPages() {
     const { clientWidth, clientHeight } = DOM.bookContainer;
-    this.layoutSize = { width: clientWidth, height: clientHeight };
     const single = appState.isSinglePageMode();
     // Lida uma vez só: medir o contêiner a cada página refaria o layout inteiro 600 vezes
     const area = { clientWidth, clientHeight };
@@ -457,6 +456,7 @@ export const App = {
 
   /** A área de leitura mudou de tamanho: a linha que estava no topo continua no topo */
   refitPages() {
+    ZoomView.flush();
     this.layoutPages();
     ZoomView.returnToPlace();
     this.updateZoomUI();
@@ -990,7 +990,6 @@ export const App = {
   async renderPagedMode(leftPageNum, targetPage, totalPages, singlePage, currentToken, scrollTo = null) {
     PdfService.cancelAllPendingRenders();
     this.continuousTarget = null;
-    this.layoutSize = { width: DOM.bookContainer?.clientWidth, height: DOM.bookContainer?.clientHeight };
 
     let indicatorText = `${leftPageNum}`;
     const buildPromises = [];
@@ -1044,6 +1043,7 @@ export const App = {
     if (this.renderToken !== currentToken) return;
 
     // Troca atômica de conteúdo sem flash/piscada de tela branca
+    ZoomView.flush(); // uma pinça pode ter começado enquanto a página nova era desenhada
     if (DOM.pdfViewer) {
       const place = scrollTo ? null : this.readingPlace(wrappers);
       const previous = [...DOM.pdfViewer.querySelectorAll('.page-wrapper[data-rendered="true"]')];
@@ -1130,11 +1130,11 @@ export const App = {
     } else {
       const { clientWidth, clientHeight } = DOM.bookContainer;
       const area = { clientWidth, clientHeight };
-      this.layoutSize = { width: clientWidth, height: clientHeight };
       const wrappers = await Promise.all(
         Array.from({ length: totalPages }, (_, i) => PdfService.buildPageWrapperPlaceholder(i + 1, true, area)),
       );
       if (this.renderToken !== currentToken) return;
+      ZoomView.flush();
       PdfService.cancelAllPendingRenders();
 
       // Vindo do modo páginas, a leitura continua na mesma linha
@@ -1172,6 +1172,7 @@ export const App = {
     if (DOM.btnNext) DOM.btnNext.disabled = pageNum >= totalPages;
     if (DOM.mobileBtnNext) DOM.mobileBtnNext.disabled = pageNum >= totalPages;
     this.updatePageProgressUI(String(pageNum), pageNum, totalPages);
+    this.updateZoomUI(); // na página inteira, a porcentagem depende do tamanho desta página
     NotebookView.render();
   },
 
@@ -1401,7 +1402,7 @@ export const App = {
   percentFactor() {
     if (appState.get('zoomMode') !== ZOOM_MODES.FIT_PAGE) return 1;
     const view = this.currentView();
-    return view ? this.fitScale(view, ZOOM_MODES.FIT_PAGE) / this.fitScale(view, ZOOM_MODES.FIT_WIDTH) : 1;
+    return view ? view.fit / this.fitScale(view, ZOOM_MODES.FIT_WIDTH) : 1;
   },
 
   /** Ajustar à largura (textos) ou à página inteira (imagens, mangás) */
@@ -1535,6 +1536,9 @@ export const App = {
       onStateChange: (state) => this.updateReadAloudUI(state),
       notify: (msg, icon) => showToast(msg, icon, 4500),
     });
+
+    // No contínuo, a página lida pode ser esvaziada e desenhada de novo durante a leitura
+    appState.on(EVENTS.PAGE_RENDERED, ({ pageNum }) => pageNum === TtsService.pageNum && TtsService.refreshHighlight());
 
     if (DOM.btnReadAloud) DOM.btnReadAloud.onclick = () => this.startReadAloud();
     if (DOM.ttsBtnPlay) DOM.ttsBtnPlay.onclick = () => TtsService.toggle();
