@@ -472,6 +472,13 @@ caso('deslizar vira a página só depois de chegar à borda', página, async (ap
   await arrastar(app, { de: [300, 400], ate: [150, 405] });
   await emRepouso(app);
   igual(await n(), 302, 'na borda vira');
+  // Coluna enquadrada pelo duplo toque: sobra pouco dos lados, e um gesto só vira a página
+  await irPara(app, 1.2, 195, 300);
+  const [coluna] = await rolagem(app);
+  await arrastar(app, { de: [330, 400], ate: [120, 405] });
+  await emRepouso(app);
+  igual(await n(), 303, 'com pouca sobra, um gesto basta');
+  entre(Math.abs((await rolagem(app))[0] - coluna), 0, 1, 'mesma coluna na página seguinte');
 });
 
 /* ---------- Leitura continua no lugar ---------- */
@@ -537,26 +544,23 @@ caso('busca: o destaque continua sobre a palavra', { ...pc, pagina: 1 }, async (
 });
 
 caso('leitura em voz alta: o destaque acompanha o zoom', { ...pc, pagina: 1 }, async (app) => {
+  await app.page.evaluate(async () => {
+    window.fala = (await import(new URL('src/js/services/ttsService.js', document.baseURI).href)).TtsService;
+    await window.fala.start({ pageNum: 1 });
+  });
+  await app.page.waitForSelector('.tts-layer', { state: 'attached' });
+  await app.page.evaluate(() => window.fala.pause()); // parada numa frase, para comparar
+  await esperar(400);
   const medir = () =>
-    app.page.evaluate(async () => {
-      const { TtsService } = await import(new URL('src/js/services/ttsService.js', document.baseURI).href);
-      if (!TtsService.supported) return null;
-      if (!TtsService.sentences?.length) await TtsService.start({ pageNum: 1 });
-      await new Promise((r) => setTimeout(r, 300));
-      const camada = document.querySelector('.tts-layer');
-      if (!camada) return null;
-      const w = camada.closest('.page-wrapper').getBoundingClientRect();
-      const r = camada.firstElementChild.getBoundingClientRect();
-      return { x: (r.left - w.left) / w.width, y: (r.top - w.top) / w.height };
+    app.page.evaluate(() => {
+      const w = document.querySelector('.tts-layer').closest('.page-wrapper').getBoundingClientRect();
+      const r = document.querySelector('.tts-layer').firstElementChild.getBoundingClientRect();
+      return { frase: window.fala.sentenceIdx, x: (r.left - w.left) / w.width, y: (r.top - w.top) / w.height };
     });
   const antes = await medir();
-  if (!antes) throw new Error('sem destaque de leitura neste navegador');
   await irPara(app, 2.4, 700, 200);
-  const depois = await app.page.evaluate(() => {
-    const w = document.querySelector('.tts-layer').closest('.page-wrapper').getBoundingClientRect();
-    const r = document.querySelector('.tts-layer').firstElementChild.getBoundingClientRect();
-    return { x: (r.left - w.left) / w.width, y: (r.top - w.top) / w.height };
-  });
+  const depois = await medir();
+  igual(depois.frase, antes.frase, 'frase');
   entre(Math.abs(depois.x - antes.x) + Math.abs(depois.y - antes.y), 0, 0.001, 'posição na página');
 });
 

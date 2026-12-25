@@ -11,8 +11,8 @@ import { DOM } from '../ui/dom.js';
 import { HighlightService } from './highlightService.js';
 import { PdfService } from './pdfService.js';
 
-/** Páginas além desta distância da área visível devolvem a memória */
-const KEEP_DISTANCE = 2500;
+/** Páginas a mais de tantas telas de distância devolvem a memória */
+const KEEP_SCREENS = 2;
 const PRELOAD_DISTANCE = 250;
 /** Uma página que aparece no meio da pinça é desenhada rápido, com menos pontos, e refeita depois */
 const QUICK_PIXELS = 700 * 1000;
@@ -229,7 +229,7 @@ export const PageRenderer = {
     rendered.forEach((wrapper) => {
       const rect = wrapper.getBoundingClientRect();
       const distance = Math.max(rect.top - bottom, top - rect.bottom);
-      if (distance > KEEP_DISTANCE) PdfService.releasePageWrapper(wrapper);
+      if (distance > (bottom - top) * KEEP_SCREENS) PdfService.releasePageWrapper(wrapper);
       else if (distance > PRELOAD_DISTANCE) PdfService.removeDetail(wrapper);
     });
   },

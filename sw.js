@@ -11,7 +11,7 @@
  */
 
 // <gerado> por `npm run sw`; não edite à mão
-const VERSION = 'IAo6Okxz71dp';
+const VERSION = '0dhMyrd5VQGR';
 const FILES = {
   'icons/apple-touch-icon.png': 'sha256-M+tdfus7xm2Sy6Q80PwlwRyREg9XYjIBR7i8ESa8f9o=',
   'icons/icon-192.png': 'sha256-z1L09RHw/8Qnxp4bHP7SFduEPC3SXzrDQ+5nInYTnkE=',
@@ -31,22 +31,22 @@ const FILES = {
   'src/css/search.css': 'sha256-S18CkiWJrDGZpJIDaquiYwacOfOZVXaxoekA7F1iQgI=',
   'src/css/sidebar.css': 'sha256-xgWfi8WFOhx2ztGynYE4P2h5npwoR3tMYAUdnNF05lQ=',
   'src/css/tokens.css': 'sha256-XD7vVWFTFI52AF9NOO+qm/tgKAEX2t19FJcZ4/Ev3KU=',
-  'src/js/app.js': 'sha256-2JYqNIFa7dq4eSZzeZNFF9YuLDTxWMip9OJ3ZxALlUQ=',
+  'src/js/app.js': 'sha256-5GVKlDnTNQ4Ce23r1Wd9SffX84tjxx7yNI5IIGOr1pw=',
   'src/js/constants.js': 'sha256-yPO3nu9nq0vEgBPAOCyXM3S+F1IbACYIdimbU+WGIrc=',
   'src/js/events/keyboard.js': 'sha256-aEzFrl41yL5DjOP18WbgXln7MiALUMssbymw5GcrCFg=',
   'src/js/events/mouse.js': 'sha256-crA0xnctKLAKHhrbm1YPn7awWITjDPhTSAtgrmMz8i8=',
-  'src/js/events/touch.js': 'sha256-0UMidy+Q1zWv/ASNA/R7FNdOuUYXc2bptgqoi++b2+A=',
+  'src/js/events/touch.js': 'sha256-PJ30e0Rsf/88ShefOX4vqz0hpa+73N9ieuJ/4JWVpy8=',
   'src/js/models/Highlight.js': 'sha256-wrYL4IPxLuUoKUuRxWeIGr12osjiAucym0DGwrYNFGU=',
   'src/js/models/Note.js': 'sha256-jYxPOP/4OXI+fE6Csj5Q9YQs558FbwJn28pjiHgnTeg=',
   'src/js/models/version.js': 'sha256-fDeNs9sgKQ33OsZIDu9UpB6zd048NIKpm8v6RHPvedA=',
-  'src/js/models/zoomMath.js': 'sha256-8s+ryPpHticSCJSrVMliQwK1CPFuUMMGRFUwdloqZ9o=',
+  'src/js/models/zoomMath.js': 'sha256-Zcatou3lf6uKWKwyMXbx/iUB1Ut59Q0rqK8TV4dmF1o=',
   'src/js/services/backupService.js': 'sha256-TFgnZlVl0XgbJdvccnDbgAZMDdU5SxhQ0nSXYykCIuA=',
   'src/js/services/citationService.js': 'sha256-jClsjLovwDUluOxYOHDu+P2LhkHj6iMzu2fs95gNWgc=',
   'src/js/services/highlightService.js': 'sha256-+Y2EiGMqGRixl2VQhbOMClB6T9I0P3VpM/YrmHg62G0=',
   'src/js/services/librarySearchService.js': 'sha256-swPNGOL+K98tvWnsnVAG7RddvETnIiRb7gnCOm7EFqo=',
   'src/js/services/mergeService.js': 'sha256-et7zEQxwUQjHlNK5NJe1DQhgo1Dus6UOR7eHqZdEQMU=',
   'src/js/services/noteService.js': 'sha256-7lVNDK8V+carcb1ejxDEOwl0LlzfvQWnCppzshCmGkM=',
-  'src/js/services/pageRenderer.js': 'sha256-2XKgJ7YEYWBVPDdKbm4+sopl8ZdKvjSU5vHj1Hx45Xc=',
+  'src/js/services/pageRenderer.js': 'sha256-8pnBAmiJeuDTwnv9/s/mwzOoLuGaxJy1P81J3WVV/gk=',
   'src/js/services/pdfService.js': 'sha256-mv86oQ0Tq6LatlIlsVsADJ8HzK1U+EwIzLa1J/70Nro=',
   'src/js/services/pomodoroService.js': 'sha256-mbFvpKNK/JrH4tyIaTuJBucw+yW5JAnas2vPIRXz8NY=',
   'src/js/services/recentsService.js': 'sha256-B6XE3gn2X4H5znm3BvsCZ4hyyAks3yWEf78jixcg+dI=',

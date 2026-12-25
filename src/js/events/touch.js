@@ -205,8 +205,8 @@ export function setupTouchAndGestures({ container, onNextPage, onPrevPage, onDou
         y: touch.clientY,
         time: Date.now(),
         moved: false,
-        atLeft: container.scrollLeft <= 1,
-        atRight: container.scrollLeft >= maxLeft - 1,
+        left: container.scrollLeft,
+        roomRight: maxLeft - container.scrollLeft,
       };
       clearTimeout(longPressTimer);
       // Dedo parado sobre o texto: vai marcar, não rolar nem virar a página
@@ -248,10 +248,14 @@ export function setupTouchAndGestures({ container, onNextPage, onPrevPage, onDou
       const { clientX: x, clientY: y } = e.changedTouches[0];
       const dx = x - start.x;
       const dy = y - start.y;
-      // Vira a página só se, ao encostar o dedo, já não havia mais o que rolar para aquele lado
+      // Vira a página só com o que o dedo andou depois de não haver mais o que rolar para aquele lado
       if (Math.abs(dx) > SWIPE_DISTANCE && Math.abs(dx) > Math.abs(dy) * 2) {
-        if (dx < 0 && start.atRight) onNextPage();
-        if (dx > 0 && start.atLeft) onPrevPage();
+        const pulled = Math.abs(dx) - Math.max(0, dx < 0 ? start.roomRight : start.left);
+        if (pulled < SWIPE_DISTANCE) return;
+        // A página seguinte abre na coluna em que se estava lendo, não na borda para onde o dedo puxou
+        container.scrollTo?.({ left: start.left, top: container.scrollTop, behavior: 'instant' });
+        if (dx < 0) onNextPage();
+        else onPrevPage();
         return;
       }
       if (start.moved || Math.hypot(dx, dy) > TAP_TOLERANCE || Date.now() - start.time > DOUBLE_TAP_MS) {

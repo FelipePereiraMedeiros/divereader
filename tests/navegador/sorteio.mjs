@@ -189,7 +189,10 @@ const conferir = (completo) =>
       const r = w.getBoundingClientRect();
       return Math.min(r.right, area.right) - Math.max(r.left, area.left) > 8 && Math.min(r.bottom, area.bottom) - Math.max(r.top, area.top) > 8;
     });
-    exigir(visiveis.length, 'nenhuma página na tela');
+    // Lado a lado, sob a página mais baixa sobra um vão que também é do documento
+    const folha = v.getBoundingClientRect();
+    const noVao = v.children.length === 2 && folha.left < area.right - 8 && folha.right > area.left + 8 && folha.top < area.bottom - 8 && folha.bottom > area.top + 8;
+    exigir(visiveis.length || noVao, 'nenhuma página na tela');
 
     const n = window.estado.get('pageNum');
     const atual = v.querySelector(`.page-wrapper[data-page="${n}"]`);

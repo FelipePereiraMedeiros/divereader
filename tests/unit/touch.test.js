@@ -80,6 +80,12 @@ describe('Toques e gestos', () => {
     deslizar([100, 100], [300, 100]);
     expect(onNextPage).not.toHaveBeenCalled();
     expect(onPrevPage).not.toHaveBeenCalled();
+    rolagem(900, 460); // faltam 40: puxar 60 não basta, puxar 200 passa da borda
+    deslizar([300, 100], [220, 100]);
+    expect(onNextPage).not.toHaveBeenCalled();
+    deslizar([300, 100], [100, 100]);
+    expect(onNextPage).toHaveBeenCalledTimes(1);
+    onNextPage.mockClear();
     rolagem(900, 500); // encostada à direita
     deslizar([100, 100], [300, 100]);
     expect(onPrevPage).not.toHaveBeenCalled();

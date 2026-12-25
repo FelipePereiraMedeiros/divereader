@@ -417,6 +417,7 @@ export const App = {
         const { any, mode } = this.layoutChange();
         if (!any) {
           this.updateZoomUI(); // a referência da porcentagem é a largura da área, que pode ter mudado
+          PageRenderer.refresh(); // e a janela pode ter ido para um monitor de outra densidade
         } else if (mode) {
           this.updateBodyMode();
           this.renderPages(appState.get('pageNum'));

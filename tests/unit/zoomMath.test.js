@@ -105,6 +105,18 @@ describe('Coluna sob o toque', () => {
     }
   });
 
+  it('células de tabela não são coluna: enquadra a tabela inteira', () => {
+    const page = [];
+    for (let y = 0.3; y < 0.7; y += 0.03) {
+      // Texto centralizado, de tamanhos variados, em três colunas de células
+      const size = 0.02 + ((y * 1000) % 7) * 0.012;
+      [0.2, 0.45, 0.75].forEach((middle) => page.push({ x: middle - size / 2, y, width: size, height: 0.014 }));
+    }
+    const table = findColumn(page, 0.45, 0.5);
+    expect(table.left).toBeLessThan(0.2);
+    expect(table.right).toBeGreaterThan(0.75);
+  });
+
   it('sem texto por perto, não inventa coluna', () => {
     expect(findColumn([], 0.5, 0.5)).toBeNull();
     expect(findColumn(block(0.1, 0.3, 0.1, 0.2), 0.5, 0.8)).toBeNull();

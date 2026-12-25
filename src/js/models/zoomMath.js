@@ -105,6 +105,7 @@ export function findColumn(boxes, x, y, aspect = 1.4) {
         for (let bin = Math.floor(from * BINS); bin < Math.min(BINS, (box.x + box.width) * BINS); bin++) covered.add(Math.max(0, bin));
       });
     covered.forEach((bin) => count[bin]++);
+    row.bins = covered;
   });
 
   const threshold = Math.max(...count) * 0.2;
@@ -116,12 +117,21 @@ export function findColumn(boxes, x, y, aspect = 1.4) {
     else runs.push({ from: bin, to: bin });
   });
   const distance = (run) => Math.max(run.from - x * BINS, 0, x * BINS - run.to - 1);
-  const [best] = runs.filter((run) => run.to - run.from >= 8).sort((a, b) => distance(a) - distance(b));
+  let [best] = runs.filter((run) => run.to - run.from >= 8).sort((a, b) => distance(a) - distance(b));
   if (!best || distance(best) > BINS * 0.12) return null;
+
+  // Numa tabela também há vãos, mas as células são quase vazias. Só conta como coluna o espaço entre
+  // dois vãos com texto corrido; senão, vale tudo de ponta a ponta
+  const at = runs.indexOf(best);
+  const from = runs[at - 1]?.to ?? best.from;
+  const to = runs[at + 1]?.from ?? best.to;
+  const inSlot = rows.map(({ bins }) => [...bins].filter((bin) => bin >= from && bin <= to).length).filter(Boolean);
+  const isText = inSlot.reduce((sum, bins) => sum + bins, 0) > 0.55 * (to - from + 1) * inSlot.length;
+  if (!isText) best = { from: runs[0].from, to: runs.at(-1).to };
 
   // As bordas exatas vêm do texto: poucas linhas chegam ao fim da coluna quando ela não é justificada.
   // Ficam de fora os trechos que entram na coluna vizinha
-  const others = runs.filter((run) => run !== best && run.to - run.from >= 8);
+  const others = isText ? runs.filter((run) => run !== best && run.to - run.from >= 8) : [];
   const inside = near.filter((b) => {
     const from = b.x * BINS;
     const to = (b.x + b.width) * BINS;

@@ -15,6 +15,17 @@ npm test         # testes
 npm run build    # gera dist/
 ```
 
+`npm test` não abre navegador. Para o zoom, que depende de toque e de layout, há três roteiros que usam
+o Playwright se ele estiver instalado na máquina (não é dependência do projeto):
+
+```bash
+node tests/navegador/casos.mjs                       # casos difíceis, com aprovação por número
+node tests/navegador/sorteio.mjs . 7 1000 tablet     # uso sorteado: semente, passos, aparelho
+node tests/navegador/medir.mjs . medidas.json        # erro do foco, tempo por quadro, nitidez, memória
+```
+
+O primeiro argumento é a pasta do app: aponte para outra versão para comparar.
+
 É JavaScript puro. O PDF.js 2.16.105 e o Lucide 0.460.0 estão em `vendor/`, copiados do npm sem
 alteração e com as licenças.
 
@@ -30,6 +41,24 @@ falha quando o `sw.js` está desatualizado.
 
 Quem está com o app aberto recebe o aviso "Versão nova disponível"; ao aceitar, ou ao fechar e abrir, a
 troca acontece. Em `localhost` o service worker não é registrado, para não esconder as edições.
+
+## Zoom
+
+| Onde | O que faz |
+| --- | --- |
+| Pinça no celular ou no trackpad, Ctrl + roda | Zoom contínuo, preso ao ponto sob os dedos ou o cursor |
+| Duplo toque | Enquadra a coluna tocada; de novo, volta ao ajuste. Num grifo, oferece removê-lo |
+| Botões, Ctrl `+` / `−` | Degraus de 10% a 800%, a partir do centro da tela |
+| Ctrl `0` | Volta ao ajuste em uso |
+| Número do zoom | Menu: ajustar à largura, página inteira, tamanho real do papel (no computador) ou uma porcentagem |
+
+A porcentagem é relativa à largura: **100% é a página na largura da tela**, em qualquer aparelho e
+modo. O zoom fica guardado por livro, relativo ao ajuste em uso, como nas versões anteriores.
+
+Tudo passa por `src/js/ui/zoomView.js`: durante o gesto só uma transformação muda, e no fim ela vira
+layout no mesmo quadro. `src/js/services/pageRenderer.js` decide o que desenhar; em zoom alto, só a
+região visível, na densidade da tela. No CSS, **toda medida dentro de `#pdf-viewer` precisa multiplicar
+por `--zoom`**; uma margem fixa ali faz a página saltar ao soltar a pinça.
 
 ## Onde ficam os dados
 
