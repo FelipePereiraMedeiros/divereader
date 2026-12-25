@@ -1050,7 +1050,7 @@ export const App = {
       const previous = [...DOM.pdfViewer.querySelectorAll('.page-wrapper[data-rendered="true"]')];
       DOM.pdfViewer.classList.remove('mode-continuous');
       DOM.pdfViewer.replaceChildren(...wrappers);
-      ZoomView.applyLayout();
+      this.layoutPages(); // o ajuste pode ter mudado enquanto elas eram montadas
       previous.forEach((wrapper) => PdfService.releasePageWrapper(wrapper));
       this.scrollPagedMode(place || scrollTo || 'start', wrappers);
       ZoomView.rememberPlace();
@@ -1143,7 +1143,7 @@ export const App = {
       const keepsPlace = previous.some((wrapper) => wrapper.dataset.page === ZoomView.place?.page);
       viewer.classList.add('mode-continuous');
       viewer.replaceChildren(...wrappers);
-      ZoomView.applyLayout();
+      this.layoutPages(); // o ajuste pode ter mudado enquanto elas eram montadas
       previous.forEach((wrapper) => PdfService.releasePageWrapper(wrapper));
       if (keepsPlace) ZoomView.returnToPlace();
       else wrappers[targetPage - 1]?.scrollIntoView({ behavior: 'instant', block: 'start' });
@@ -1412,7 +1412,9 @@ export const App = {
     const current = appState.get('zoomMode') || ZOOM_MODES.FIT_WIDTH;
     const view = this.currentView();
     if (!view) {
+      // A página ainda está sendo desenhada: ela já entra com este ajuste
       appState.set({ zoomMode: mode, zoomLevel: 1 });
+      this.saveCurrentPreferences();
       this.updateZoomUI();
       return;
     }

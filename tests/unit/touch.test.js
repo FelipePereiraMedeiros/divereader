@@ -159,6 +159,12 @@ describe('Toques e gestos', () => {
     deslizar([180, 300], [180, 220]);
     deslizar([180, 300], [180, 220]);
     expect(onDoubleTap).not.toHaveBeenCalled();
+    for (let i = 0; i < 2; i++) {
+      tocar('touchstart', [dedo(1, 180, 300)]);
+      tocar('touchmove', [dedo(1, 180, 240)]); // foi e voltou: rolou a página
+      tocar('touchend', [], [dedo(1, 180, 300)]);
+    }
+    expect(onDoubleTap).not.toHaveBeenCalled();
   });
 
   it('duplo toque num grifo abre a remoção, sem mexer no zoom', async () => {

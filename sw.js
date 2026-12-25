@@ -11,7 +11,7 @@
  */
 
 // <gerado> por `npm run sw`; não edite à mão
-const VERSION = '7tyf8jqESh9f';
+const VERSION = 'NyIEJ0H5qntb';
 const FILES = {
   'icons/apple-touch-icon.png': 'sha256-M+tdfus7xm2Sy6Q80PwlwRyREg9XYjIBR7i8ESa8f9o=',
   'icons/icon-192.png': 'sha256-z1L09RHw/8Qnxp4bHP7SFduEPC3SXzrDQ+5nInYTnkE=',
@@ -31,7 +31,7 @@ const FILES = {
   'src/css/search.css': 'sha256-S18CkiWJrDGZpJIDaquiYwacOfOZVXaxoekA7F1iQgI=',
   'src/css/sidebar.css': 'sha256-xgWfi8WFOhx2ztGynYE4P2h5npwoR3tMYAUdnNF05lQ=',
   'src/css/tokens.css': 'sha256-XD7vVWFTFI52AF9NOO+qm/tgKAEX2t19FJcZ4/Ev3KU=',
-  'src/js/app.js': 'sha256-5GVKlDnTNQ4Ce23r1Wd9SffX84tjxx7yNI5IIGOr1pw=',
+  'src/js/app.js': 'sha256-p73Uii/+w0bTZHTxzmv+kl+z8XJdXGbjz9tjU2JTTuY=',
   'src/js/constants.js': 'sha256-yPO3nu9nq0vEgBPAOCyXM3S+F1IbACYIdimbU+WGIrc=',
   'src/js/events/keyboard.js': 'sha256-aEzFrl41yL5DjOP18WbgXln7MiALUMssbymw5GcrCFg=',
   'src/js/events/mouse.js': 'sha256-crA0xnctKLAKHhrbm1YPn7awWITjDPhTSAtgrmMz8i8=',
